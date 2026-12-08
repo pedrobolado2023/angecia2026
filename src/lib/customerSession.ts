@@ -41,7 +41,7 @@ export async function authenticatedCustomer(request: NextRequest) {
   try {
     const { id, email, exp, version = 0 } = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8"));
     if (typeof id !== "string" || typeof email !== "string" || !Number.isInteger(version) ||
-        !Number.isInteger(exp) || exp <= Date.now() / 1000) return null;
+      !Number.isInteger(exp) || exp <= Date.now() / 1000) return null;
     const db = getPostgresPool();
     const customer = db ? await findCustomerInPostgres(email) :
       process.env.NODE_ENV === "production" ? null : getCustomerSessionProfile(id);
@@ -53,6 +53,6 @@ export async function authenticatedCustomer(request: NextRequest) {
 }
 
 export function publicCustomer(customer: CustomerCRMRecord) {
-  const { id, fullName, email, whatsapp, cpf, address, membership } = customer;
-  return { id, fullName, email, whatsapp, cpf, address, membership };
+  const { id, fullName, email, whatsapp, country, cpf, address, membership } = customer;
+  return { id, fullName, email, whatsapp, country: country || "Brasil", cpf, address, membership };
 }

@@ -6,9 +6,14 @@ import { SlidersHorizontal } from "lucide-react";
 export const mealPlans: Record<string, string> = {
   RO: "Só acomodação",
   BB: "Café da manhã incluído",
+  CB: "Café da manhã continental",
+  AB: "Café da manhã americano",
+  BI: "Café da manhã buffet",
   HB: "Meia pensão",
   FB: "Pensão completa",
   AI: "Tudo incluído",
+  SC: "Sem refeições (com cozinha)",
+  DB: "Café da manhã e jantar",
 };
 
 export type HotelFilters = {

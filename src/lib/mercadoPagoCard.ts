@@ -35,11 +35,20 @@ export async function tokenizeCard(input: { publicKey: string; number: string; h
     const { results } = await mp.getPaymentMethods({ bin: number.slice(0, 8) });
     const method = results.find((item) => item.payment_type_id === "credit_card");
     if (!method) throw new Error();
-    const token = await mp.createCardToken({
-      cardNumber: number, cardholderName: input.holder,
-      cardExpirationMonth: expiry.slice(0, 2), cardExpirationYear: `20${expiry.slice(2, 4)}`,
-      securityCode: input.cvv, identificationType: "CPF", identificationNumber: input.cpf.replace(/\D/g, ""),
-    });
+    const digits = (input.cpf || "").replace(/\D/g, "");
+    const isBrazilianCpf = digits.length === 11 && !/[A-Za-z]/.test(input.cpf || "");
+    const tokenPayload: Record<string, string> = {
+      cardNumber: number,
+      cardholderName: input.holder,
+      cardExpirationMonth: expiry.slice(0, 2),
+      cardExpirationYear: `20${expiry.slice(2, 4)}`,
+      securityCode: input.cvv,
+    };
+    if (isBrazilianCpf) {
+      tokenPayload.identificationType = "CPF";
+      tokenPayload.identificationNumber = digits;
+    }
+    const token = await mp.createCardToken(tokenPayload);
     if (!token.id) throw new Error();
     return { token: token.id, methodId: method.id, issuerId: method.issuer?.id == null ? undefined : String(method.issuer.id) };
   } catch {

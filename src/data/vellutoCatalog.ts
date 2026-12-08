@@ -47,6 +47,10 @@ export interface RoomCategory {
 export interface CuratedHotel {
   hotelDescription?: string;
   hotelFacilities?: string[];
+  hotelPhone?: string;
+  hotelRemarks?: string[];
+  categoryCode?: string;
+  accommodationTypeCode?: string;
   mandatorySellingRate?: number;
   id: string;
   name: string;
@@ -59,6 +63,7 @@ export interface CuratedHotel {
   accommodationType: "hotel" | "villa";
   stars: number;
   mealPlanCodes?: string[];
+  mealPlanLabels?: Record<string, string>;
   ratingScore: number;
   reviewsCount: number;
   heroImage: string;

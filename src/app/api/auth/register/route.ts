@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { registerCustomerProfile, CustomerAddress } from "@/lib/customerStore";
 import { sendWhatsAppVerificationCode } from "@/lib/wacliService";
-import { customerSessionConfigured } from "@/lib/customerSession";
+import { customerSessionConfigured, publicCustomer, setCustomerSession } from "@/lib/customerSession";
 import { findCustomerInPostgres, getPostgresPool, saveCustomerToPostgres } from "@/lib/postgres";
+import { isValidCPF } from "@/lib/cpfValidator";
 
 export async function POST(request: NextRequest) {
   if (!customerSessionConfigured()) {
@@ -12,6 +13,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const {
       fullName = "",
+      country = "Brasil",
       whatsapp = "",
       cpf = "",
       email = "",
@@ -19,10 +21,13 @@ export async function POST(request: NextRequest) {
       address,
     } = body;
 
-    if ([fullName, whatsapp, cpf, email, password].some((value) => typeof value !== "string") ||
-        fullName.length > 160 || email.length > 254 || whatsapp.length > 40 || cpf.length > 25 || password.length > 256) {
+    if ([fullName, country, whatsapp, cpf, email, password].some((value) => typeof value !== "string") ||
+        fullName.length > 160 || country.length > 80 || email.length > 254 || whatsapp.length > 40 || cpf.length > 25 || password.length > 256) {
       return NextResponse.json({ ok: false, error: "Confira os dados do cadastro." }, { status: 400 });
     }
+
+    const cleanCountry = country.trim() || "Brasil";
+    const isBrazil = ["brasil", "brazil", "br"].includes(cleanCountry.toLowerCase());
 
     // Validação dos campos obrigatórios
     if (!fullName.trim()) {
@@ -32,17 +37,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!whatsapp.trim() || whatsapp.replace(/\D/g, "").length < 10) {
+    const phoneDigits = whatsapp.replace(/\D/g, "");
+    if (!whatsapp.trim() || phoneDigits.length < (isBrazil ? 10 : 8) || phoneDigits.length > 16) {
       return NextResponse.json(
-        { ok: false, error: "Informe um telefone WhatsApp válido com DDD." },
+        { ok: false, error: isBrazil ? "Informe um telefone WhatsApp válido com DDD." : "Informe um telefone internacional válido com código do país." },
         { status: 400 }
       );
     }
 
-    const cleanCpf = cpf.replace(/\D/g, "");
-    if (!cleanCpf || cleanCpf.length !== 11) {
+    const cleanDoc = isBrazil
+      ? cpf.replace(/\D/g, "")
+      : cpf.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 20);
+    if (isBrazil ? !isValidCPF(cleanDoc) : cleanDoc.length < 5) {
       return NextResponse.json(
-        { ok: false, error: "Informe um CPF válido com 11 dígitos." },
+        { ok: false, error: isBrazil ? "Informe um CPF válido com 11 dígitos." : "Informe um número de passaporte ou documento nacional válido (mínimo 5 caracteres)." },
         { status: 400 }
       );
     }
@@ -58,34 +66,41 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Endereço incompleto. Preencha CEP, Rua, Bairro, Cidade e Estado.",
+          error: isBrazil
+            ? "Endereço incompleto. Preencha CEP, Rua, Cidade e Estado."
+            : "Endereço incompleto. Preencha Código Postal, Rua, Cidade e Estado/Província.",
         },
         { status: 400 }
       );
     }
 
     const customerAddress: CustomerAddress = {
-      cep: String(address.cep).trim(),
-      street: String(address.street).trim(),
-      number: String(address.number || "S/N").trim(),
-      complement: address.complement ? String(address.complement).trim() : undefined,
-      neighborhood: String(address.neighborhood || "").trim(),
-      city: String(address.city).trim(),
-      state: String(address.state).trim().toUpperCase(),
+      cep: String(address.cep).trim().slice(0, 20),
+      street: String(address.street).trim().slice(0, 200),
+      number: String(address.number || "S/N").trim().slice(0, 50),
+      complement: address.complement ? String(address.complement).trim().slice(0, 100) : undefined,
+      neighborhood: String(address.neighborhood || "").trim().slice(0, 100),
+      city: String(address.city).trim().slice(0, 100),
+      state: String(address.state).trim().slice(0, 20),
     };
 
     const db = getPostgresPool();
-    if (db && (await findCustomerInPostgres(email) || await findCustomerInPostgres(cleanCpf))) {
+    if (db && (await findCustomerInPostgres(email) || (isBrazil && await findCustomerInPostgres(cleanDoc)))) {
       return NextResponse.json({ ok: false, error: "Cadastro já existente. Entre ou solicite outro código." }, { status: 409 });
     }
 
-    // Registra o perfil e gera o código de 6 dígitos
+    const cleanPassword = password ? String(password).trim() : undefined;
+    // Usuários internacionais com senha definida têm a conta ativada na hora sem depender do gateway WhatsApp brasileiro.
+    const autoVerify = !isBrazil && Boolean(cleanPassword && cleanPassword.length >= 6);
+
     const { customer, verificationCode } = registerCustomerProfile({
       fullName: fullName.trim(),
+      country: cleanCountry,
       whatsapp: whatsapp.trim(),
-      cpf: cpf.trim(),
+      cpf: cleanDoc,
       email: email.trim(),
-      password: password ? String(password).trim() : undefined,
+      password: cleanPassword,
+      autoVerify,
       address: customerAddress,
     });
 
@@ -94,6 +109,21 @@ export async function POST(request: NextRequest) {
       if (!persisted.success) {
         return NextResponse.json({ ok: false, error: "Não foi possível concluir o cadastro." }, { status: 409 });
       }
+    }
+
+    if (autoVerify) {
+      const response = NextResponse.json(
+        {
+          ok: true,
+          autoVerified: true,
+          customerId: customer.id,
+          customer: publicCustomer(customer),
+          message: "Cadastro internacional concluído com sucesso! Você já está conectado.",
+        },
+        { headers: { "Cache-Control": "private, no-store" } }
+      );
+      setCustomerSession(response, customer);
+      return response;
     }
 
     const delivery = await sendWhatsAppVerificationCode({

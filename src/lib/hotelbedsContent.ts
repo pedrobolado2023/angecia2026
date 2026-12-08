@@ -45,8 +45,8 @@ export function normalizeHotelbedsContent(h: any): HotelbedsContentData {
 
   // Hero image: Prioriza fachada real (GEN), depois piscina (PIS), depois fotos de acomodação (HAB), depois primeira disponível
   const heroImage = genImages[0] || poolImages[0] || habImages[0] || allImages[0] || undefined;
-  // Galeria prioritária: Fachada -> Piscina -> Acomodações reais -> Demais fotos da propriedade
-  const sortedGallery = Array.from(new Set([...genImages, ...poolImages, ...habImages, ...allImages])).slice(0, 12);
+  // Galeria completa (Certificação Hotelbeds 5.3): preserva todas as fotos disponíveis em ordem de prioridade
+  const sortedGallery = Array.from(new Set([...genImages, ...poolImages, ...habImages, ...allImages]));
 
   const facilityText = (f: any) => {
     const description = f.description?.content;
@@ -56,11 +56,30 @@ export function normalizeHotelbedsContent(h: any): HotelbedsContentData {
     return `${description}${value ? `: ${value}` : ""}${f.indFee === true ? " (cobrado à parte)" : ""}`;
   };
   const facilities = (h.facilities || []).filter((f: any) => f.indYesOrNo !== false).map(facilityText).filter(Boolean);
+  const phones = Array.isArray(h.phones) ? h.phones : [];
+  const preferredPhone =
+    phones.find((p: any) => p?.phoneType === "PHONEHOTEL" && p?.phoneNumber) ||
+    phones.find((p: any) => p?.phoneType === "PHONEMANAGEMENT" && p?.phoneNumber) ||
+    phones.find((p: any) => p?.phoneNumber);
+  const phone = preferredPhone?.phoneNumber ? String(preferredPhone.phoneNumber).trim() : undefined;
+
+  const interestPoints = (Array.isArray(h.interestPoints) ? h.interestPoints : [])
+    .map((poi: any) => ({
+      name: String(poi?.poiName || poi?.name?.content || poi?.name || "").trim(),
+      distance: poi?.distance !== undefined && poi?.distance !== null && String(poi.distance).trim() !== ""
+        ? String(poi.distance).trim()
+        : undefined,
+    }))
+    .filter((poi: { name: string }) => poi.name.length > 0);
+
   const remarks = [
     ...(h.facilities || []).filter((f: any) => f.voucher === true && f.indYesOrNo !== false)
       .map((f: any) => ({ text: facilityText(f) })),
     ...(h.issues || []).map((issue: any) => ({ text: issue.description?.content || issue.name?.content || "",
       from: issue.dateFrom, to: issue.dateTo })),
+    ...(Array.isArray(h.wildcards) ? h.wildcards : []).map((w: any) => ({
+      text: String(w?.hotelRoomDescription?.content || w?.description?.content || "").trim(),
+    })),
   ].filter((item) => item.text);
 
   return {
@@ -70,10 +89,15 @@ export function normalizeHotelbedsContent(h: any): HotelbedsContentData {
     address: h.address?.content,
     city: h.city?.content,
     postalCode: h.postalCode,
+    phone,
+    accommodationTypeCode: h.accommodationTypeCode || h.accommodationType?.code,
+    categoryCode: h.categoryCode || h.category?.code,
+    categoryName: h.category?.description?.content,
     coordinates: h.coordinates,
     heroImage,
     gallery: sortedGallery,
     facilities,
+    interestPoints,
     remarks,
     roomImages,
     roomTypeImages,
@@ -101,7 +125,7 @@ function rememberContent(key: string, data: HotelbedsContentData, timestamp: num
 export async function fetchContentPage(url: string, cfg: HotelbedsConfig) {
   const now = Date.now();
   const start = Math.max(now, nextContentRequest);
-  nextContentRequest = start + 400;
+  nextContentRequest = start + 250;
   if (start > now) await new Promise((resolve) => setTimeout(resolve, start - now));
   const { signature } = generateHotelbedsSignature(cfg.apiKey, cfg.secret);
   const response = await fetch(url, {
@@ -189,8 +213,8 @@ export async function fetchHotelbedsContent(
     return result;
   }
 
-  // Agrupa códigos em lotes de até 35 para garantir confiabilidade e rapidez
-  const CHUNK_SIZE = 35;
+  // Agrupa códigos em lotes de até 50 para garantir confiabilidade e rapidez em cache frio
+  const CHUNK_SIZE = 50;
   const chunks: (number | string)[][] = [];
   for (let i = 0; i < missingCodes.length; i += CHUNK_SIZE) {
     chunks.push(missingCodes.slice(i, i + CHUNK_SIZE));
@@ -198,8 +222,8 @@ export async function fetchHotelbedsContent(
 
   const contentBaseUrl = cfg.baseUrl.replace(/\/hotel-api\/.*$/, "");
 
-  for (let offset = 0; offset < chunks.length; offset += 2) {
-    await Promise.all(chunks.slice(offset, offset + 2).map(async (chunk) => {
+  for (let offset = 0; offset < chunks.length; offset += 3) {
+    await Promise.all(chunks.slice(offset, offset + 3).map(async (chunk) => {
       try {
         const codesStr = chunk.join(",");
         const url = `${contentBaseUrl}/hotel-content-api/1.0/hotels/${codesStr}/details?language=POR`;

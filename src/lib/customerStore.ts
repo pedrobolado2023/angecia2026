@@ -89,6 +89,7 @@ export interface CustomerCRMRecord {
   fullName: string;
   email: string;
   whatsapp: string;
+  country?: string;
   cpf?: string;
   address?: CustomerAddress;
   passwordHash?: string;
@@ -383,10 +384,16 @@ export function syncCustomerToLocalStore(customer: CustomerCRMRecord): void {
 export interface RegisterCustomerInput {
   fullName: string;
   whatsapp: string;
+  country?: string;
   cpf: string;
   email: string;
   password?: string;
+  autoVerify?: boolean;
   address: CustomerAddress;
+}
+
+function normalizeDocumentId(value: string): string {
+  return (value || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 20);
 }
 
 export function registerCustomerProfile(input: RegisterCustomerInput): {
@@ -395,32 +402,34 @@ export function registerCustomerProfile(input: RegisterCustomerInput): {
 } {
   const db = readCRMDatabase();
   const normalizedEmail = input.email.trim().toLowerCase();
-  const cleanCpfDigits = sanitizeCpf(input.cpf);
-  const cleanPhoneDigits = sanitizePhone(input.whatsapp);
+  const cleanDoc = normalizeDocumentId(input.cpf);
+  const country = (input.country || "Brasil").trim() || "Brasil";
   const now = new Date().toISOString();
+  const verifiedNow = Boolean(input.autoVerify && input.password && input.password.length >= 6);
 
-  // Verifica duplicação de e-mail ou CPF
+  // Verifica duplicação de e-mail ou documento
   const existing = db.customers.find((c) => {
     const sameEmail = c.email.toLowerCase() === normalizedEmail;
-    const sameCpf = c.cpf && sanitizeCpf(c.cpf) === cleanCpfDigits;
-    return sameEmail || sameCpf;
+    const sameDoc = Boolean(cleanDoc && c.cpf && normalizeDocumentId(c.cpf) === cleanDoc);
+    return sameEmail || sameDoc;
   });
 
   const verificationCode = generateVerificationCode();
   const codeExpiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
 
   if (existing) {
-    // Se o cliente já existia mas não tinha verificado o WhatsApp, atualizamos e geramos novo código
+    // Se o cliente já existia mas não tinha verificado, atualizamos e geramos novo código
     if (!existing.verification?.verified) {
       existing.fullName = input.fullName.trim();
       existing.whatsapp = input.whatsapp.trim();
+      existing.country = country;
       existing.cpf = input.cpf.trim();
       existing.address = input.address;
       if (input.password) existing.passwordHash = hashPassword(input.password);
       existing.verification = {
         code: verificationCode,
         expiresAt: codeExpiresAt,
-        verified: false,
+        verified: verifiedNow,
         attempts: 0,
       };
       existing.membership = freeMembership(now);
@@ -431,7 +440,7 @@ export function registerCustomerProfile(input: RegisterCustomerInput): {
 
     // Se já estava verificado, lança erro para ir para o login
     throw new Error(
-      "Este e-mail ou CPF já possui cadastro no Hóspede Club. Por favor, acesse a aba 'Entrar'."
+      "Este e-mail ou documento já possui cadastro no Hóspede Club. Por favor, acesse a aba 'Entrar'."
     );
   }
 
@@ -441,13 +450,14 @@ export function registerCustomerProfile(input: RegisterCustomerInput): {
     fullName: input.fullName.trim(),
     email: normalizedEmail,
     whatsapp: input.whatsapp.trim(),
+    country,
     cpf: input.cpf.trim(),
     address: input.address,
     passwordHash: input.password ? hashPassword(input.password) : undefined,
     verification: {
       code: verificationCode,
       expiresAt: codeExpiresAt,
-      verified: false,
+      verified: verifiedNow,
       attempts: 0,
     },
     membership: freeMembership(now),

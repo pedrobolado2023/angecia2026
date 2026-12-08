@@ -29,7 +29,18 @@ export function RoomOffers({ rooms, nights, checkIn, onSelect, onViewPolicy }: {
             {alternative && <p className="mt-1 text-xs text-[#5C646B]">Outra oferta para a mesma alimentação</p>}
             <p className="mt-1 text-xs text-[#5C646B]">{policy.label}</p>
             {rate?.rateType === "RECHECK" && <p className="mt-1 text-xs text-[#9A6D28]">Disponibilidade e preço sujeitos à confirmação</p>}
-            {room.highlights.length > 0 && <p className="mt-1 text-xs text-[#0F5257]">{room.highlights.join(" · ")}</p>}
+            {room.highlights.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {room.highlights.map((promo, index) => (
+                  <span key={index} className="inline-block rounded-md bg-[#0F5257]/10 px-2 py-0.5 text-[11px] font-medium text-[#0F5257]">
+                    Promoção: {promo}
+                  </span>
+                ))}
+              </div>
+            )}
+            {rate?.rateComments && (
+              <p className="mt-1.5 line-clamp-2 text-[11px] text-[#5C646B]">{rate.rateComments}</p>
+            )}
             <button type="button" onClick={() => onViewPolicy(room)} className="mt-2 text-xs font-medium text-[#0F5257] underline underline-offset-2">
               Ver condições de cancelamento
             </button>

@@ -14,17 +14,28 @@ export function supplierVoucherNotice(supplier: VoucherSupplier, reference: stri
 
 export function voucherCategory(value?: string) {
   if (!value) return "";
-  return value.replace(/\b(\d)\s*STARS?\b/gi, "$1 estrelas")
-    .replace(/\bLUXURY\b/gi, "luxo").replace(/\bSUPERIOR\b/gi, "superior");
+  return value
+    .replace(/\b(\d(?:[.,]5)?)\s*STARS?\b/gi, "$1 estrelas")
+    .replace(/\b(\d(?:[.,]5)?)\s*KEYS?\b/gi, "$1 chaves")
+    .replace(/\bAPART(?:MENT|HOTEL)?S?\b/gi, "Apart-hotel")
+    .replace(/\bLUXURY\b/gi, "luxo")
+    .replace(/\bSUPERIOR\b/gi, "superior")
+    .replace(/\bSTANDARD\b/gi, "standard")
+    .replace(/\bBOUTIQUE\b/gi, "boutique");
 }
 
 export function voucherBoard(value?: string) {
   if (!value) return "";
   const names: Record<string, string> = {
     "BED AND BREAKFAST": "Café da manhã", "BED & BREAKFAST": "Café da manhã", BB: "Café da manhã",
+    "CONTINENTAL BREAKFAST": "Café da manhã continental", CB: "Café da manhã continental",
+    "AMERICAN BREAKFAST": "Café da manhã americano", AB: "Café da manhã americano",
+    "BUFFET BREAKFAST": "Café da manhã buffet", BI: "Café da manhã buffet",
     "ROOM ONLY": "Somente hospedagem", RO: "Somente hospedagem",
-    "HALF BOARD": "Meia pensão", HB: "Meia pensão", "FULL BOARD": "Pensão completa", FB: "Pensão completa",
-    "ALL INCLUSIVE": "Tudo incluído", AI: "Tudo incluído", "SELF CATERING": "Sem refeições, com cozinha", SC: "Sem refeições, com cozinha",
+    "HALF BOARD": "Meia pensão", HB: "Meia pensão",
+    "FULL BOARD": "Pensão completa", FB: "Pensão completa",
+    "ALL INCLUSIVE": "Tudo incluído", AI: "Tudo incluído",
+    "SELF CATERING": "Sem refeições, com cozinha", SC: "Sem refeições, com cozinha",
   };
   return names[value.trim().toUpperCase()] || value;
 }
@@ -35,6 +46,8 @@ export function voucherComments(value: string) {
     [/Brazilian Real payable on arrival/gi, "reais brasileiros, a pagar na chegada"],
     [/Car park YES/gi, "Estacionamento disponível"],
     [/Car park NO/gi, "Estacionamento indisponível"],
+    [/Estacionamento NO\b/gi, "Estacionamento indisponível"],
+    [/Estacionamento YES\b/gi, "Estacionamento disponível"],
     [/\(with additional debit notes\)/gi, "(com cobrança adicional)"],
     [/Per unit\/night/gi, "por unidade/noite"],
     [/Key Collection/gi, "Entrega das chaves"],

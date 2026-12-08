@@ -17,9 +17,11 @@ export function parseRateCommentDetails(data: unknown, checkIn: string): string 
 
 // Consulta apenas a tarifa escolhida, sem repetir disponibilidade ou CheckRate.
 export async function resolveHotelbedsRateComments(code: string, checkIn: string): Promise<string> {
-  if (!/^\d+\|\d+\|\d+$/.test(code) || !/^\d{4}-\d{2}-\d{2}$/.test(checkIn)) {
+  // Aceita alterações não destrutivas no formato do identificador (Certificação 6.3), bloqueando caracteres inválidos.
+  if (typeof code !== "string" || !/^[A-Za-z0-9_|.:-]{1,128}$/.test(code.trim()) || !/^\d{4}-\d{2}-\d{2}$/.test(checkIn)) {
     throw new Error("Identificação inválida das condições da tarifa.");
   }
+  code = code.trim();
   const config = getHotelbedsConfig();
   const scope = hotelbedsCatalogScope(config);
   const key = `${scope}:${code}:${checkIn}`;

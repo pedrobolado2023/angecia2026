@@ -11,6 +11,7 @@ import { type CustomerCRMRecord } from "./customerStore";
 import { type CheckoutMode, type MercadoPagoPayment } from "./mercadopago";
 import { isValidCPF } from "./cpfValidator";
 import { hotelCancellationPolicy, resolveRoomCancellationPolicy, type BookingCancellationPolicy } from "./cancellationPolicy";
+import { sendBookingVoucherEmail } from "./voucherEmail";
 
 export type CheckoutState = "quoted" | "paying" | "pending" | "rejected" | "confirming" | "confirmed" | "review";
 
@@ -21,11 +22,13 @@ type CheckoutPayload = {
   method: "pix" | "card";
   checkOut: string;
   mode: CheckoutMode;
+  termsAccepted?: boolean;
   voucherDetails?: VoucherDetails;
 };
 
 type VoucherDetails = {
   address?: string;
+  phone?: string;
   category?: string;
   destination?: string;
   board?: string;
@@ -98,15 +101,21 @@ export async function createCheckoutQuote(customer: CustomerCRMRecord, body: Rec
     throw new CheckoutError("Confira datas e quantidade de hóspedes.");
   }
   const email = customer.email.toLowerCase();
-  const cpf = text(body.primaryCpf).replace(/\D/g, "");
+  const primaryCountry = text(body.primaryCountry, 60) || "Brasil";
+  const isBrazil = primaryCountry.toLowerCase() === "brasil" || primaryCountry.toLowerCase() === "brazil" || primaryCountry.toUpperCase() === "BR";
+  const rawDoc = text(body.primaryCpf, 25);
+  const cpfDigits = rawDoc.replace(/\D/g, "");
+  const internationalDoc = rawDoc.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 20);
+  const validDocument = isBrazil ? isValidCPF(cpfDigits) : internationalDoc.length >= 5;
+  const documentValue = isBrazil ? cpfDigits : internationalDoc;
   const first = text(body.primaryFirstName);
   const last = text(body.primaryLastName);
   const whatsapp = text(body.primaryWhatsapp, 40).replace(/\D/g, "");
   const birth = text(body.primaryBirthDate, 10);
-  if (!first || !last || !isValidCPF(cpf) || whatsapp.length < 10 || whatsapp.length > 15 || !Number.isFinite(date(birth)) ||
+  if (!first || !last || !validDocument || whatsapp.length < 8 || whatsapp.length > 16 || !Number.isFinite(date(birth)) ||
       birth >= today || text(body.primaryEmail, 254).toLowerCase() !== email ||
-      text(body.primaryEmailConfirm, 254).toLowerCase() !== email || body.acceptedTerms !== true) {
-    throw new CheckoutError("Confira os dados do titular, use o e-mail da conta e aceite os termos.");
+      text(body.primaryEmailConfirm, 254).toLowerCase() !== email) {
+    throw new CheckoutError("Confira os dados do titular (documento, telefone e e-mail da conta).");
   }
   const paxes: HotelbedsPax[] = [{ type: "AD", name: first, surname: last }];
   const secondFirst = text(body.secondGuestFirstName);
@@ -169,7 +178,7 @@ export async function createCheckoutQuote(customer: CustomerCRMRecord, body: Rec
     room = updatedRoom;
     rate = rates?.length === 1 ? rates[0] : undefined;
   }
-  if (!hotel || !room || !rate || !["BRL", "EUR", "USD", "GBP"].includes(hotel.originalCurrency || "")) {
+  if (!hotel || !room || !rate || !/^[A-Z]{3}$/.test(hotel.originalCurrency || "")) {
     throw new CheckoutError("A tarifa selecionada não está mais disponível. Faça uma nova busca.", 409);
   }
   let net = rate.net;
@@ -178,7 +187,7 @@ export async function createCheckoutQuote(customer: CustomerCRMRecord, body: Rec
   let rateKey = rate.rateKey;
   let rateClass = rate.rateClass;
   const voucherDetails: VoucherDetails = {
-    address: hotel.address, category: hotel.categoryName, destination: hotel.destinationName,
+    address: hotel.address, phone: hotel.phone, category: hotel.categoryName, destination: hotel.destinationName,
     board: rate.boardName || rate.boardCode, rateComments: text(rate.rateComments, 12000), currency: hotel.originalCurrency,
     cancellationPolicies: supplierPolicies(rate.supplierCancellationPolicies),
   };
@@ -237,13 +246,13 @@ export async function createCheckoutQuote(customer: CustomerCRMRecord, body: Rec
   const id = randomUUID();
   const payload: CheckoutPayload = {
     mode,
-    method, rateKey, paxes, checkOut, voucherDetails,
+    method, rateKey, paxes, checkOut, termsAccepted: body.acceptedTerms === true, voucherDetails,
     booking: {
       ownerMemberCode: customer.id, hotelId: `hotelbeds-${hotelCode}`, hotelName: hotel.name,
       roomId: room.code, roomName: room.name, checkInDate: checkIn, nightsCount: nights,
       guestsCount: paxes.length, totalAmountBRL: amountCents / 100,
-      primaryFirstName: first, primaryLastName: last, primaryEmail: email, primaryCpf: cpf, primaryWhatsapp: whatsapp,
-      primaryBirthDate: birth, primaryCountry: text(body.primaryCountry, 60) || "Brasil",
+      primaryFirstName: first, primaryLastName: last, primaryEmail: email, primaryCpf: documentValue, primaryWhatsapp: whatsapp,
+      primaryBirthDate: birth, primaryCountry,
       secondGuestFirstName: Number(adults) > 1 ? secondFirst : undefined,
       secondGuestLastName: Number(adults) > 1 ? secondLast : undefined,
       paymentMethod: method === "pix" ? "PIX" : "CREDIT_CARD", installments,
@@ -318,9 +327,15 @@ export async function reconcileCheckoutPayment(payment: MercadoPagoPayment) {
   const details = claimed.payload.voucherDetails;
   const confirmedPolicies = supplierPolicies(confirmedRate?.cancellationPolicies);
   const confirmedCurrency = text(confirmedHotel?.currency, 3) || details?.currency;
+  const confirmedPhones = Array.isArray(confirmedHotel?.phones) ? confirmedHotel.phones : [];
+  const confirmedPhone =
+    text(confirmedPhones.find((p: any) => p?.phoneType === "PHONEHOTEL")?.phoneNumber, 40) ||
+    text(confirmedPhones.find((p: any) => p?.phoneNumber)?.phoneNumber, 40) ||
+    details?.phone;
   const voucherDetails: VoucherDetails = {
     ...details,
     address: text(confirmedHotel?.address?.content ?? confirmedHotel?.address, 500) || details?.address,
+    phone: confirmedPhone,
     category: text(confirmedHotel?.categoryName) || details?.category,
     destination: text(confirmedHotel?.destinationName) || details?.destination,
     board: text(confirmedRate?.boardName) || details?.board || text(confirmedRate?.boardCode),
@@ -342,6 +357,9 @@ export async function reconcileCheckoutPayment(payment: MercadoPagoPayment) {
       WHERE id = $1 AND state = 'confirming' RETURNING *`,
     [claimed.id, saved?.success ? "confirmed" : "review", voucher || null, supplier.supplierRemarks || null, voucherDetails]
   );
+  if (complete?.state === "confirmed" && complete.voucher) {
+    await sendBookingVoucherEmail(complete).catch(() => {});
+  }
   return complete;
 }
 

@@ -13,6 +13,8 @@ import {
 } from "@/data/vellutoCatalog";
 import { tokenizeCard } from "@/lib/mercadoPagoCard";
 import { calculateVellutoPricing } from "@/lib/pricingEngine";
+import { priceRoomOffer } from "@/lib/roomOffers";
+import { voucherCategory } from "@/lib/hotelbedsVoucherData";
 import { isValidCPF } from "@/lib/cpfValidator";
 import { prepareHotelbedsPhotos } from "@/lib/hotelbedsPhotos";
 import { resolveRoomCancellationPolicy, type BookingCancellationPolicy } from "@/lib/cancellationPolicy";
@@ -116,11 +118,50 @@ const HOTELBEDS_PLACES: [string, string, string][] = [
 ];
 
 type HotelSort = "recommended" | "priceAscending" | "priceDescending" | "stars";
+const RESULTS_PER_PAGE = 12;
 
 function officialStarRating(code?: string, name?: string): number {
-  const match = code?.match(/^([1-5])(?:EST|STAR)?$/i) ||
-    name?.match(/^([1-5])\s*(?:stars?|estrelas?)\b/i);
+  const match =
+    code?.match(/^(?:H)?([1-5])(?:[._]5)?(?:EST|STAR|LL|KEY|LUX)?$/i) ||
+    name?.match(/^([1-5])(?:[.,]5)?\s*(?:stars?|estrelas?|keys?|chaves?)\b/i);
   return match ? Number(match[1]) : 0;
+}
+
+function formatHotelCategory(code?: string, name?: string, accommodationTypeCode?: string): string {
+  const typeNames: Record<string, string> = {
+    H: "Hotel",
+    HOTEL: "Hotel",
+    A: "Apartamento",
+    APARTMENT: "Apartamento",
+    P: "Apart-hotel",
+    APARTHOTEL: "Apart-hotel",
+    V: "Vila",
+    VILLA: "Vila",
+    R: "Resort",
+    RESORT: "Resort",
+    B: "Pousada / Boutique",
+    HOSTEL: "Hostel",
+    POUSADA: "Pousada",
+  };
+  const typeLabel = accommodationTypeCode ? typeNames[accommodationTypeCode.trim().toUpperCase()] : undefined;
+  const formattedName = name ? voucherCategory(name) : "";
+  if (formattedName) {
+    return typeLabel && !formattedName.toLowerCase().includes(typeLabel.toLowerCase())
+      ? `${typeLabel} · ${formattedName}`
+      : formattedName;
+  }
+  const keyMatch = code?.match(/^([1-5])(?:[._]5)?(?:LL|KEY)$/i);
+  if (keyMatch) return `${typeLabel || "Apart-hotel"} · ${keyMatch[1]} ${keyMatch[1] === "1" ? "chave" : "chaves"}`;
+  const stars = officialStarRating(code, name);
+  if (stars > 0) return `${typeLabel ? `${typeLabel} · ` : ""}${stars} ${stars === 1 ? "estrela" : "estrelas"}`;
+  return typeLabel || "Hospedagem";
+}
+
+function formatPoiDistance(raw?: string): string {
+  if (!raw) return "";
+  const meters = Number(raw);
+  if (!Number.isFinite(meters) || meters <= 0) return raw;
+  return meters >= 1000 ? `${(meters / 1000).toFixed(1).replace(".", ",")} km` : `${Math.round(meters)} m`;
 }
 
 function countFilterOptions(values: string[], describe: (value: string) => string) {
@@ -159,6 +200,7 @@ export default function HospedeClubApp() {
   const [submittedSearch, setSubmittedSearch] = useState<SearchCriteria | null>(null);
   const [hotelFilters, setHotelFilters] = useState<HotelFilters>(emptyHotelFilters);
   const [hotelSort, setHotelSort] = useState<HotelSort>("recommended");
+  const [resultsPage, setResultsPage] = useState<number>(1);
   const resultsScroll = useRef(0);
   const focusSearchFilters = useRef(false);
   const hotelOrigin = useRef<ActiveScreen>("home");
@@ -493,6 +535,7 @@ export default function HospedeClubApp() {
           setPrimaryEmail(customer.email);
           setPrimaryEmailConfirm(customer.email);
           setPrimaryWhatsapp(customer.whatsapp);
+          if (customer.country) setPrimaryCountry(customer.country);
           if (customer.cpf) setPrimaryCpf(customer.cpf);
         }
       }
@@ -522,6 +565,7 @@ export default function HospedeClubApp() {
           setPrimaryEmail(data.customer.email);
           setPrimaryEmailConfirm(data.customer.email);
           setPrimaryWhatsapp(data.customer.whatsapp);
+          if (data.customer.country) setPrimaryCountry(data.customer.country);
           if (data.customer.cpf) setPrimaryCpf(data.customer.cpf);
         } else {
           // Se não houver sessão ativa no servidor e nenhum cache válido, remove
@@ -554,6 +598,7 @@ export default function HospedeClubApp() {
     setPrimaryEmail(customer.email);
     setPrimaryEmailConfirm(customer.email);
     setPrimaryWhatsapp(customer.whatsapp);
+    if (customer.country) setPrimaryCountry(customer.country);
     if (customer.cpf) setPrimaryCpf(customer.cpf);
 
     if (pendingCheckoutSelection) {
@@ -704,14 +749,18 @@ export default function HospedeClubApp() {
           if (hotel.code && hotel.hospedeClubPricing) uniqueHotels.set(String(hotel.code), hotel);
         }));
         const officialHotels = [...uniqueHotels.values()];
-        const loadedPhotos = await prepareHotelbedsPhotos(officialHotels.flatMap((hotel) => [
-          hotel.heroImage, ...(hotel.gallery || []),
-          ...(hotel.rooms || []).flatMap((room: any) => [room.heroImage, ...(room.gallery || [])]),
-        ]), signal);
+        // Pré-carrega apenas a imagem principal (hero) dos hotéis da primeira página para não travar a listagem;
+        // toda a galeria oficial GIATA do hotel e dos quartos permanece preservada (Certificação 5.3).
+        const loadedPhotos = await prepareHotelbedsPhotos(
+          officialHotels.slice(0, RESULTS_PER_PAGE).map((hotel) => hotel.heroImage),
+          signal
+        );
         if (signal.aborted) return;
         const city = DESTINATION_CITIES.find((item) => item.id === cityId);
+        const isOfficialPhoto = (url: string | undefined): url is string =>
+          Boolean(url && (loadedPhotos.has(url) || url.startsWith("https://photos.hotelbeds.com/giata/")));
         const photos = (hero: string | undefined, gallery: string[] | undefined) =>
-          [...new Set([hero, ...(gallery || [])])].filter((url): url is string => Boolean(url && loadedPhotos.has(url)));
+          [...new Set([hero, ...(gallery || [])])].filter(isOfficialPhoto);
         const stayNights = Math.max(1, (Date.parse(checkOut) - Date.parse(checkIn)) / 86400000);
         const perNight = (amount: number) => Math.round((amount / stayNights) * 100) / 100;
         const hotels: CuratedHotel[] = officialHotels.map((hotel) => {
@@ -723,11 +772,23 @@ export default function HospedeClubApp() {
           const netRate = cheapestRate?.net || hotel.hospedeClubPricing.netRate;
           const barRate = cheapestRate?.sellingRate || hotel.hospedeClubPricing.barRate;
           const existingId = CURATED_HOTELS.find((item) => String(item.hotelbedsCode) === String(hotel.code))?.id;
+          const mealPlanLabels: Record<string, string> = {};
+          const mealPlanCodes = [...new Set<string>((hotel.rooms || []).flatMap((room: { rates?: { boardCode?: string; boardName?: string }[] }) =>
+            (room.rates || []).flatMap((rate) => {
+              if (!rate.boardCode) return [];
+              const codeKey = rate.boardCode.trim().toUpperCase();
+              mealPlanLabels[codeKey] = mealPlans[codeKey] || rate.boardName || codeKey;
+              return [codeKey];
+            })
+          ))];
+          const categoryLabel = formatHotelCategory(hotel.categoryCode, hotel.categoryName, hotel.accommodationTypeCode);
           return {
             id: existingId || `hotelbeds-${hotel.code}`,
             hotelbedsCode: hotel.code,
             name: hotel.name,
-            subtitle: hotel.categoryName || "Hospedagem",
+            subtitle: categoryLabel,
+            categoryCode: hotel.categoryCode,
+            accommodationTypeCode: hotel.accommodationTypeCode,
             cityId,
             cityName: hotel.city || hotel.destinationName || city?.shortName || "",
             stateCode: "BR",
@@ -735,9 +796,8 @@ export default function HospedeClubApp() {
             clusterId: city?.clusterId || "cluster-1",
             accommodationType: "hotel",
             stars: officialStarRating(hotel.categoryCode, hotel.categoryName),
-            mealPlanCodes: [...new Set<string>((hotel.rooms || []).flatMap((room: { rates?: { boardCode?: string }[] }) =>
-              (room.rates || []).flatMap((rate) => rate.boardCode && Object.hasOwn(mealPlans, rate.boardCode) ? [rate.boardCode] : [])
-            ))],
+            mealPlanCodes,
+            mealPlanLabels,
             ratingScore: 0,
             reviewsCount: 0,
             heroImage: gallery[0] || "",
@@ -753,10 +813,16 @@ export default function HospedeClubApp() {
             flashDealRemainingSeconds: 0,
             omnibeesChannelCode: `HB-${hotel.code}`,
             primaryLandmarkDistance: hotel.address || hotel.zoneName || "",
-            landmarkDistances: [],
+            landmarkDistances: (hotel.interestPoints || []).map((poi: { name: string; distance?: string }) => ({
+              landmarkName: poi.name,
+              distanceText: formatPoiDistance(poi.distance),
+              walkOrDrive: Number(poi.distance) > 1500 ? "drive" as const : "walk" as const,
+            })),
             curationHighlights: [hotel.description, ...(hotel.facilities || [])].filter(Boolean),
             hotelDescription: hotel.description,
             hotelFacilities: hotel.facilities || [],
+            hotelPhone: hotel.phone,
+            hotelRemarks: hotel.remarks || [],
             rooms: (hotel.rooms || []).flatMap((room: any) => (room.rates || []).map((rate: any, rateIndex: number) => {
               const roomPhotos = photos(room.heroImage, room.gallery);
               return {
@@ -858,21 +924,24 @@ export default function HospedeClubApp() {
       pricing: calculateVellutoPricing(hotel.netRate, hotel.barRate, 0.15, hotel.cleaningFee, hotel.securityDeposit, hotel.mandatorySellingRate),
     })), [hotelbedsResult, hotelSearchFilter]);
 
-  const resultFilterOptions = useMemo(() => ({
-    stars: Array.from({ length: 5 }, (_, index) => {
-      const stars = index + 1;
-      return {
-        value: String(stars),
-        label: `${stars} ${stars === 1 ? "estrela" : "estrelas"}`,
-        count: searchHotels.filter(({ hotel }) => hotel.stars === stars).length,
-      };
-    }),
-    regions: countFilterOptions(searchHotels.flatMap(({ region }) => region ? [region] : []), (region) => region),
-    meals: countFilterOptions(searchHotels.flatMap(({ hotel }) => hotel.mealPlanCodes || []), (code) => mealPlans[code]),
-  }), [searchHotels]);
+  const resultFilterOptions = useMemo(() => {
+    const mealLabelByCode: Record<string, string> = { ...mealPlans };
+    for (const { hotel } of searchHotels) {
+      if (hotel.mealPlanLabels) Object.assign(mealLabelByCode, hotel.mealPlanLabels);
+    }
+    const categoryOptions = countFilterOptions(
+      searchHotels.map(({ hotel }) => hotel.subtitle || (hotel.stars ? `${hotel.stars} estrelas` : "Hospedagem")),
+      (label) => label
+    );
+    return {
+      stars: categoryOptions,
+      regions: countFilterOptions(searchHotels.flatMap(({ region }) => region ? [region] : []), (region) => region),
+      meals: countFilterOptions(searchHotels.flatMap(({ hotel }) => hotel.mealPlanCodes || []), (code) => mealLabelByCode[code] || code),
+    };
+  }, [searchHotels]);
 
   const visibleSearchHotels = searchHotels.filter(({ hotel, region, pricing }) =>
-    (!hotelFilters.stars.length || hotelFilters.stars.includes(String(hotel.stars))) &&
+    (!hotelFilters.stars.length || hotelFilters.stars.includes(hotel.subtitle || (hotel.stars ? `${hotel.stars} estrelas` : "Hospedagem"))) &&
     (!hotelFilters.regions.length || hotelFilters.regions.includes(region)) &&
     (!hotelFilters.meals.length || hotelFilters.meals.some((meal) => hotel.mealPlanCodes?.includes(meal))) &&
     (!hotelFilters.maxPrice || Math.round(pricing.pix.pixPrice) <= Number(hotelFilters.maxPrice)) &&
@@ -885,6 +954,12 @@ export default function HospedeClubApp() {
       return hotelSort === "priceAscending" ? priceDifference : -priceDifference;
     });
   }
+  const totalResultPages = Math.max(1, Math.ceil(visibleSearchHotels.length / RESULTS_PER_PAGE));
+  const safeResultsPage = Math.min(resultsPage, totalResultPages);
+  const paginatedSearchHotels = visibleSearchHotels.slice(
+    (safeResultsPage - 1) * RESULTS_PER_PAGE,
+    safeResultsPage * RESULTS_PER_PAGE
+  );
 
   const activeDestinationCity = DESTINATION_CITIES.find((city) => city.id === selectedCityId) || DESTINATION_CITIES[0];
   const heroSearchInputRef = useRef<HTMLInputElement | null>(null);
@@ -919,6 +994,7 @@ export default function HospedeClubApp() {
     if (currentResultsUrl.current !== url) {
       setHotelFilters(emptyHotelFilters);
       setHotelSort("recommended");
+      setResultsPage(1);
     }
     currentResultsUrl.current = url;
     resultsScroll.current = 0;
@@ -1203,17 +1279,10 @@ export default function HospedeClubApp() {
     handleDirectCheckoutProceed(hotel, chosenRoom);
   };
 
-  const activeRoomPricing = useMemo(
-    () =>
-      calculateVellutoPricing(
-        selectedRoom.netRate,
-        selectedRoom.barRate,
-        0.15,
-        selectedHotel.cleaningFee || 0,
-        selectedHotel.securityDeposit || 0,
-        selectedRoom.mandatorySellingRate
-      ),
-    [selectedRoom, selectedHotel]
+  // Calcula o total exato da estadia sem multiplicar diárias arredondadas (alinhado ao servidor).
+  const activeRoomPricingTotal = useMemo(
+    () => priceRoomOffer(selectedRoom, nightsCount),
+    [selectedRoom, nightsCount]
   );
 
   const villaExtraFeesTotal = useMemo(() => {
@@ -1221,7 +1290,9 @@ export default function HospedeClubApp() {
     return (selectedHotel.cleaningFee || 0) + (selectedHotel.securityDeposit || 0);
   }, [selectedHotel]);
 
-  const formatCPF = (v: string) => {
+  const isCheckoutBrazil = primaryCountry === "Brasil";
+  const formatCheckoutDocument = (v: string) => {
+    if (!isCheckoutBrazil) return v.replace(/[^A-Za-z0-9-]/g, "").toUpperCase().slice(0, 20);
     const digits = v.replace(/\D/g, "").slice(0, 11);
     if (digits.length <= 3) return digits;
     if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
@@ -1230,6 +1301,7 @@ export default function HospedeClubApp() {
   };
 
   const formatPhone = (v: string) => {
+    if (!isCheckoutBrazil) return v.replace(/[^+\d\s().-]/g, "").slice(0, 24);
     const digits = v.replace(/\D/g, "").slice(0, 11);
     if (digits.length <= 2) return digits;
     if (digits.length <= 7) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
@@ -1258,7 +1330,7 @@ export default function HospedeClubApp() {
     rateKey: selectedRate?.rateKey, boardCode: selectedRate?.boardCode, rateClass: selectedRate?.rateClass,
     offerToken: selectedRate?.offerToken,
     adults: adultsCount, children: childrenCount, infants: infantsCount, checkInDate, checkOutDate,
-    paymentModality: paymentMethod === "pix" ? "PIX" : "CARD", installments: selectedInstallments, acceptedTerms,
+    paymentModality: paymentMethod === "pix" ? "PIX" : "CARD", installments: selectedInstallments,
     primaryFirstName, primaryLastName, primaryEmail, primaryEmailConfirm, primaryCountry, primaryCpf,
     primaryWhatsapp, primaryBirthDate, secondGuestFirstName, secondGuestLastName,
     extraGuests: extraCheckoutGuests.map(({ key, minAge }) => {
@@ -1343,10 +1415,6 @@ export default function HospedeClubApp() {
   const handleConfirmBookingWithWebhook = async () => {
     if (isProcessingCheckout || activeOrderId) return;
     setCheckoutError(null);
-    if (!acceptedTerms) {
-      setCheckoutError("Leia e aceite os termos antes de continuar.");
-      return;
-    }
     setIsProcessingCheckout(true);
     try {
       if (!currentCheckoutQuote) {
@@ -1355,8 +1423,12 @@ export default function HospedeClubApp() {
           body: quoteFingerprint,
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Não foi possível conferir o preço.");
+        if (!res.ok) throw new Error(data.error || "Não foi possível conferir o preço e condições.");
         setCheckoutQuote({ ...data, fingerprint: quoteFingerprint });
+        return;
+      }
+      if (!acceptedTerms) {
+        setCheckoutError("Leia as condições da tarifa acima e aceite os termos antes de pagar.");
         return;
       }
       let card;
@@ -1380,7 +1452,7 @@ export default function HospedeClubApp() {
       try { if (customerCheckoutStorageKey) sessionStorage.setItem(customerCheckoutStorageKey, orderId); } catch {}
       const res = await fetch("/api/bookings", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "pay", orderId, card }),
+        body: JSON.stringify({ action: "pay", orderId, acceptedTerms: true, card }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -2149,17 +2221,19 @@ export default function HospedeClubApp() {
                 {hotelbedsNotice && <p role="status" className="mb-4 text-sm text-[#9A6D28]">{hotelbedsNotice}</p>}
                 <div className={searchHotels.length > 0 ? "grid gap-6 lg:grid-cols-[235px_minmax(0,1fr)]" : ""}>
                   {searchHotels.length > 0 && (
-                    <HotelResultFilters filters={hotelFilters} options={resultFilterOptions} onChange={setHotelFilters} />
+                    <HotelResultFilters filters={hotelFilters} options={resultFilterOptions}
+                      onChange={(next) => { setHotelFilters(next); setResultsPage(1); }} />
                   )}
                   <div className="min-w-0">
                     {searchHotels.length > 0 && (
                       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                         <p aria-live="polite" className="text-sm text-[#5C646B]">
                           {visibleSearchHotels.length} de {searchHotels.length} hotéis
+                          {totalResultPages > 1 ? ` · Página ${safeResultsPage} de ${totalResultPages}` : ""}
                         </p>
                         <label className="flex items-center gap-2 text-sm font-medium">
                           Ordenar por
-                          <select value={hotelSort} onChange={(event) => setHotelSort(event.target.value as HotelSort)}
+                          <select value={hotelSort} onChange={(event) => { setHotelSort(event.target.value as HotelSort); setResultsPage(1); }}
                             className="rounded-lg border border-[#E2D9C8] bg-white px-3 py-2">
                             <option value="recommended">Ordem padrão</option>
                             <option value="priceAscending">Menor preço</option>
@@ -2214,8 +2288,9 @@ export default function HospedeClubApp() {
                     </div>
                   )
                 ) : (
+                  <>
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
-                    {visibleSearchHotels.map(({ hotel, pricing }) => {
+                    {paginatedSearchHotels.map(({ hotel, pricing }) => {
                       const isFav = favoriteIds.includes(hotel.id);
                       const isSoldOut = Boolean(hotel.stopSell || hotel.omnibeesAvailableRooms <= 0);
 
@@ -2258,7 +2333,7 @@ export default function HospedeClubApp() {
                               <h3 className="font-editorial text-xl font-normal text-[#182026] mt-0.5 leading-snug">
                                 {hotel.name}
                               </h3>
-                              <p className="text-xs text-[#5C646B] line-clamp-2 mt-1.5">{hotel.stars ? `${hotel.stars} ${hotel.stars === 1 ? "estrela" : "estrelas"}` : hotel.subtitle}</p>
+                              <p className="text-xs text-[#5C646B] line-clamp-2 mt-1.5">{hotel.subtitle || (hotel.stars ? `${hotel.stars} ${hotel.stars === 1 ? "estrela" : "estrelas"}` : "Hospedagem")}</p>
                             </div>
                           </div>
                           <div className="px-5 pb-5 pt-3 border-t border-[#F0EAE1] bg-[#FAF7F2] flex items-center justify-between gap-3">
@@ -2292,6 +2367,37 @@ export default function HospedeClubApp() {
                       );
                     })}
                   </div>
+                  {totalResultPages > 1 && (
+                    <nav aria-label="Paginação de resultados" className="mt-8 flex flex-wrap items-center justify-center gap-2">
+                      <button type="button" disabled={safeResultsPage <= 1}
+                        onClick={() => { setResultsPage((p) => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                        className="rounded-xl border border-[#E2D9C8] bg-white px-4 py-2 text-xs font-semibold text-[#182026] hover:border-[#B8863B] disabled:opacity-40">
+                        Anterior
+                      </button>
+                      {Array.from({ length: totalResultPages }, (_, idx) => idx + 1)
+                        .filter((p) => p === 1 || p === totalResultPages || Math.abs(p - safeResultsPage) <= 2)
+                        .map((p, index, list) => (
+                          <React.Fragment key={p}>
+                            {index > 0 && p - list[index - 1] > 1 && <span className="px-1 text-xs text-[#5C646B]">…</span>}
+                            <button type="button" aria-current={p === safeResultsPage ? "page" : undefined}
+                              onClick={() => { setResultsPage(p); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                              className={`min-w-9 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                                p === safeResultsPage
+                                  ? "bg-[#0F5257] text-white"
+                                  : "border border-[#E2D9C8] bg-white text-[#182026] hover:border-[#B8863B]"
+                              }`}>
+                              {p}
+                            </button>
+                          </React.Fragment>
+                        ))}
+                      <button type="button" disabled={safeResultsPage >= totalResultPages}
+                        onClick={() => { setResultsPage((p) => Math.min(totalResultPages, p + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                        className="rounded-xl border border-[#E2D9C8] bg-white px-4 py-2 text-xs font-semibold text-[#182026] hover:border-[#B8863B] disabled:opacity-40">
+                        Próxima
+                      </button>
+                    </nav>
+                  )}
+                  </>
                 )}
                   </div>
                 </div>
@@ -2611,6 +2717,10 @@ export default function HospedeClubApp() {
           <HotelOverview key={selectedHotel.id}
             name={selectedHotel.name} category={selectedHotel.subtitle}
             photos={hotelAllPhotos} activePhoto={activePhotoIndex} onPhotoChange={setActivePhotoIndex}
+            address={selectedHotel.primaryLandmarkDistance}
+            phone={selectedHotel.hotelPhone}
+            interestPoints={selectedHotel.landmarkDistances}
+            remarks={selectedHotel.hotelRemarks}
             description={selectedHotel.hotelDescription ?? (selectedHotel.hotelFacilities ? undefined : selectedHotel.curationHighlights[0])}
             facilities={selectedHotel.hotelFacilities ?? selectedHotel.curationHighlights.slice(1)} />
 
@@ -2764,40 +2874,46 @@ export default function HospedeClubApp() {
                         className="w-full px-3 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs sm:text-sm text-[#182026] focus:outline-none focus:border-[#B8863B]"
                       >
                         <option value="Brasil">🇧🇷 Brasil</option>
+                        <option value="Espanha">🇪🇸 Espanha / Spain</option>
                         <option value="Portugal">🇵🇹 Portugal</option>
-                        <option value="Estados Unidos">🇺🇸 Estados Unidos</option>
+                        <option value="Estados Unidos">🇺🇸 Estados Unidos / USA</option>
+                        <option value="Reino Unido">🇬🇧 Reino Unido / UK</option>
                         <option value="Argentina">🇦🇷 Argentina</option>
                         <option value="Uruguai">🇺🇾 Uruguai</option>
                         <option value="Chile">🇨🇱 Chile</option>
-                        <option value="Espanha">🇪🇸 Espanha</option>
-                        <option value="Outro">🌍 Outro país</option>
+                        <option value="Alemanha">🇩🇪 Alemanha / Germany</option>
+                        <option value="França">🇫🇷 França / France</option>
+                        <option value="Itália">🇮🇹 Itália / Italy</option>
+                        <option value="Canadá">🇨🇦 Canadá / Canada</option>
+                        <option value="México">🇲🇽 México</option>
+                        <option value="Outro">🌍 Outro país / Other</option>
                       </select>
                     </div>
 
                     <div>
                       <label className="block text-[11px] text-[#5C646B] mb-1 font-medium">
-                        CPF *
+                        {isCheckoutBrazil ? "CPF *" : "Passaporte / Documento ID *"}
                       </label>
                       <input
                         type="text"
                         value={primaryCpf}
-                        onChange={(e) => setPrimaryCpf(formatCPF(e.target.value))}
-                        placeholder="000.000.000-00"
-                        maxLength={14}
+                        onChange={(e) => setPrimaryCpf(formatCheckoutDocument(e.target.value))}
+                        placeholder={isCheckoutBrazil ? "000.000.000-00" : "Ex: ES12345678"}
+                        maxLength={isCheckoutBrazil ? 14 : 20}
                         className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-sm text-[#182026] focus:outline-none focus:border-[#B8863B]"
                       />
                     </div>
 
                     <div>
                       <label className="block text-[11px] text-[#5C646B] mb-1 font-medium">
-                        WhatsApp *
+                        {isCheckoutBrazil ? "WhatsApp *" : "Telefone / Phone (+DDI) *"}
                       </label>
                       <input
                         type="text"
                         value={primaryWhatsapp}
                         onChange={(e) => setPrimaryWhatsapp(formatPhone(e.target.value))}
-                        placeholder="(11) 99999-9999"
-                        maxLength={15}
+                        placeholder={isCheckoutBrazil ? "(11) 99999-9999" : "+34 612 345 678"}
+                        maxLength={isCheckoutBrazil ? 15 : 24}
                         className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-sm text-[#182026] focus:outline-none focus:border-[#B8863B]"
                       />
                     </div>
@@ -2868,9 +2984,9 @@ export default function HospedeClubApp() {
                     <input
                       type="text"
                       value={secondGuestCpf}
-                      onChange={(e) => setSecondGuestCpf(formatCPF(e.target.value))}
-                      placeholder="000.000.000-00"
-                      maxLength={14}
+                      onChange={(e) => setSecondGuestCpf(formatCheckoutDocument(e.target.value))}
+                      placeholder={isCheckoutBrazil ? "000.000.000-00" : "Passaporte / ID"}
+                      maxLength={20}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-sm text-[#182026] focus:outline-none focus:border-[#B8863B]"
                     />
                   </div>
@@ -2954,9 +3070,8 @@ export default function HospedeClubApp() {
                       </span>
                     </div>
                     <p className="text-2xl font-semibold text-[#0F5257] mt-1 tabular-price">
-                      {formatBRL(
-                        activeRoomPricing.pix.pixPrice * nightsCount +
-                          villaExtraFeesTotal
+                      {formatBRLCents(
+                        activeRoomPricingTotal.pix.pixPrice + villaExtraFeesTotal
                       )}
                     </p>
                     <span className="text-[11px] text-[#5C646B] block mt-1">
@@ -2989,17 +3104,16 @@ export default function HospedeClubApp() {
                     <p className="text-2xl font-semibold text-[#182026] mt-1 tabular-price">
                       {selectedInstallments}x de{" "}
                       {formatBRLCents(
-                        (activeRoomPricing.creditCard.installments[selectedInstallments - 1]
-                          .totalCharged *
-                          nightsCount +
+                        (activeRoomPricingTotal.creditCard.installments[selectedInstallments - 1]
+                          .totalCharged +
                           villaExtraFeesTotal) /
                           selectedInstallments
                       )}
                     </p>
                     <span className="text-[11px] text-[#5C646B] block mt-1">
-                      Total: {formatBRL(
-                        activeRoomPricing.creditCard.installments[selectedInstallments - 1]
-                          .totalCharged * nightsCount + villaExtraFeesTotal
+                      Total: {formatBRLCents(
+                        activeRoomPricingTotal.creditCard.installments[selectedInstallments - 1]
+                          .totalCharged + villaExtraFeesTotal
                       )}
                     </span>
                   </div>
@@ -3022,9 +3136,8 @@ export default function HospedeClubApp() {
                         onChange={(e) => setSelectedInstallments(Number(e.target.value))}
                         className="w-full p-2.5 rounded-xl bg-white border border-[#E2D9C8] text-xs sm:text-sm text-[#182026] focus:outline-none focus:border-[#B8863B]"
                       >
-                        {activeRoomPricing.creditCard.installments.map((inst) => {
-                          const totalWithNights =
-                            inst.totalCharged * nightsCount + villaExtraFeesTotal;
+                        {activeRoomPricingTotal.creditCard.installments.map((inst) => {
+                          const totalWithNights = inst.totalCharged + villaExtraFeesTotal;
                           const perInstallment = totalWithNights / inst.installments;
                           return (
                             <option key={inst.installments} value={inst.installments}>
@@ -3178,84 +3291,105 @@ export default function HospedeClubApp() {
                   </div>
                 )}
 
-                {/* Validação Obrigatória dos Termos e LGPD */}
-                <div
-                  id="terms-checkbox-section"
-                  className={`p-4 rounded-xl border mb-5 transition ${
-                    checkoutError && !acceptedTerms
-                      ? "bg-red-50/80 border-red-300 ring-2 ring-red-400/20"
-                      : "bg-[#FAF7F2] border-[#E2D9C8]"
-                  }`}
-                >
-                  <label className="flex items-start gap-3 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={acceptedTerms}
-                      onChange={(e) => {
-                        setAcceptedTerms(e.target.checked);
-                        if (e.target.checked && checkoutError) setCheckoutError(null);
-                      }}
-                      className="mt-0.5 w-4 h-4 rounded text-[#B8863B] accent-[#B8863B] cursor-pointer"
-                    />
-                    <span className="text-xs text-[#182026] leading-relaxed select-none">
-                      Declaro que li e concordo com os{" "}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedCancelPolicyText(currentCheckoutQuote?.conditions?.cancellationPolicy?.lines.join("\n") || getRoomCancellationInfo(selectedRoom).details);
-                          setLegalModalTab("termos");
-                        }}
-                        className="text-[#9A6D28] font-semibold underline hover:text-[#182026] cursor-pointer"
-                      >
-                        Termos e Condições Gerais
-                      </button>
-                      , as{" "}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedCancelPolicyText(currentCheckoutQuote?.conditions?.cancellationPolicy?.lines.join("\n") || getRoomCancellationInfo(selectedRoom).details);
-                          setLegalModalTab("cancelamento");
-                        }}
-                        className="text-[#9A6D28] font-semibold underline hover:text-[#182026] cursor-pointer"
-                      >
-                        Políticas de Cancelamento
-                      </button>{" "}
-                      desta acomodação e a{" "}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedCancelPolicyText(currentCheckoutQuote?.conditions?.cancellationPolicy?.lines.join("\n") || getRoomCancellationInfo(selectedRoom).details);
-                          setLegalModalTab("privacidade");
-                        }}
-                        className="text-[#9A6D28] font-semibold underline hover:text-[#182026] cursor-pointer"
-                      >
-                        Proteção de Dados (LGPD)
-                      </button>
-                      .
-                    </span>
-                  </label>
-                  {checkoutError && !acceptedTerms && (
-                    <p className="text-[11px] text-red-600 font-medium mt-1.5 pl-7">
-                      * Campo obrigatório para validar sua contratação de hospedagem.
-                    </p>
-                  )}
-                </div>
-
+                {/* Condições oficiais da tarifa exibidas ANTES do aceite dos termos e do pagamento (Certificação 3.9) */}
                 {currentCheckoutQuote && !activeOrderId && (
-                  <div className="rounded-xl border border-[#E5DEC9] bg-[#FAF7F2] p-4 text-sm">
-                    <strong>Total confirmado da estadia: {formatBRLCents(currentCheckoutQuote.amount)}</strong>
-                    {paymentMethod === "card" && <p>{selectedInstallments}x de aproximadamente {formatBRLCents(currentCheckoutQuote.amount / selectedInstallments)}</p>}
+                  <div id="hotelbeds-rate-conditions" className="mb-5 rounded-xl border-2 border-[#0F5257]/30 bg-[#FAF7F2] p-4 text-sm space-y-2.5">
+                    <strong className="block text-[#0F5257]">
+                      Total confirmado da estadia: {formatBRLCents(currentCheckoutQuote.amount)}
+                    </strong>
+                    {paymentMethod === "card" && (
+                      <p className="text-xs text-[#465058]">
+                        {selectedInstallments}x de aproximadamente {formatBRLCents(currentCheckoutQuote.amount / selectedInstallments)}
+                      </p>
+                    )}
                     {currentCheckoutQuote.conditions?.cancellationPolicy && (
-                      <div className="mt-2">
-                        <strong>{currentCheckoutQuote.conditions.cancellationPolicy.source === "hotel" ? "Cancelamento da tarifa do hotel" : "Política de cancelamento do Hóspede Club"}</strong>
-                        {currentCheckoutQuote.conditions.cancellationPolicy.lines.map((rule, index) => <p key={index}>{rule}</p>)}
+                      <div className="border-t border-[#E5DEC9] pt-2 text-xs text-[#182026]">
+                        <strong className="block mb-1">
+                          {currentCheckoutQuote.conditions.cancellationPolicy.source === "hotel"
+                            ? "Política oficial de cancelamento do hotel"
+                            : "Política de cancelamento do Hóspede Club"}
+                        </strong>
+                        {currentCheckoutQuote.conditions.cancellationPolicy.lines.map((rule, index) => (
+                          <p key={index} className="leading-relaxed">{rule}</p>
+                        ))}
                       </div>
                     )}
                     {currentCheckoutQuote.conditions?.rateComments && (
-                      <p className="mt-2 whitespace-pre-wrap">{currentCheckoutQuote.conditions.rateComments}</p>
+                      <div className="border-t border-[#E5DEC9] pt-2 text-xs text-[#182026]">
+                        <strong className="block mb-1">Observações da tarifa e taxas no destino (Rate Comments)</strong>
+                        <p className="whitespace-pre-wrap leading-relaxed text-[#465058]">
+                          {currentCheckoutQuote.conditions.rateComments}
+                        </p>
+                      </div>
                     )}
                   </div>
                 )}
+
+                {/* Validação Obrigatória dos Termos, Condições da Tarifa e LGPD (exigida após visualizar as condições) */}
+                {currentCheckoutQuote && !activeOrderId && (
+                  <div
+                    id="terms-checkbox-section"
+                    className={`p-4 rounded-xl border mb-5 transition ${
+                      checkoutError && !acceptedTerms
+                        ? "bg-red-50/80 border-red-300 ring-2 ring-red-400/20"
+                        : "bg-[#FAF7F2] border-[#E2D9C8]"
+                    }`}
+                  >
+                    <label className="flex items-start gap-3 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={acceptedTerms}
+                        onChange={(e) => {
+                          setAcceptedTerms(e.target.checked);
+                          if (e.target.checked && checkoutError) setCheckoutError(null);
+                        }}
+                        className="mt-0.5 w-4 h-4 rounded text-[#B8863B] accent-[#B8863B] cursor-pointer"
+                      />
+                      <span className="text-xs text-[#182026] leading-relaxed select-none">
+                        Declaro que li e concordo com as condições da tarifa acima, os{" "}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCancelPolicyText(currentCheckoutQuote?.conditions?.cancellationPolicy?.lines.join("\n") || getRoomCancellationInfo(selectedRoom).details);
+                            setLegalModalTab("termos");
+                          }}
+                          className="text-[#9A6D28] font-semibold underline hover:text-[#182026] cursor-pointer"
+                        >
+                          Termos e Condições Gerais
+                        </button>
+                        , as{" "}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCancelPolicyText(currentCheckoutQuote?.conditions?.cancellationPolicy?.lines.join("\n") || getRoomCancellationInfo(selectedRoom).details);
+                            setLegalModalTab("cancelamento");
+                          }}
+                          className="text-[#9A6D28] font-semibold underline hover:text-[#182026] cursor-pointer"
+                        >
+                          Políticas de Cancelamento
+                        </button>{" "}
+                        desta acomodação e a{" "}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCancelPolicyText(currentCheckoutQuote?.conditions?.cancellationPolicy?.lines.join("\n") || getRoomCancellationInfo(selectedRoom).details);
+                            setLegalModalTab("privacidade");
+                          }}
+                          className="text-[#9A6D28] font-semibold underline hover:text-[#182026] cursor-pointer"
+                        >
+                          Proteção de Dados (LGPD)
+                        </button>
+                        .
+                      </span>
+                    </label>
+                    {checkoutError && !acceptedTerms && (
+                      <p className="text-[11px] text-red-600 font-medium mt-1.5 pl-7">
+                        * Campo obrigatório para validar sua contratação de hospedagem.
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {activeOrderId && webhookStatusText && (
                   <div role="status" className="rounded-xl bg-[#FAF7F2] border border-[#E5DEC9] p-4 text-sm">
                     <p>{webhookStatusText}</p>
@@ -3265,8 +3399,8 @@ export default function HospedeClubApp() {
                 {!activeOrderId && (
                   <button onClick={handleConfirmBookingWithWebhook} disabled={isProcessingCheckout}
                     className="w-full py-4 px-5 rounded-xl bg-[#B8863B] hover:bg-[#9A6D28] text-white font-medium text-xs uppercase tracking-[0.14em] transition disabled:opacity-60">
-                    {isProcessingCheckout ? "Processando..." : !currentCheckoutQuote ? "Conferir preço da estadia" :
-                      paymentMethod === "pix" ? "Gerar Pix" : "Pagar com cartão"}
+                    {isProcessingCheckout ? "Processando..." : !currentCheckoutQuote ? "Conferir preço e condições da tarifa" :
+                      paymentMethod === "pix" ? "Gerar Pix e confirmar reserva" : "Pagar com cartão e confirmar reserva"}
                   </button>
                 )}
               </div>
@@ -3346,20 +3480,20 @@ export default function HospedeClubApp() {
                 </p>
 
                 <div className="my-5 pt-4 border-t border-[#EAE3D5] space-y-2.5 text-xs tabular-price">
-                  <div className="flex justify-between text-[#5C646B]">
-                    <span>Tarifa Oficial ({nightsCount} noites)</span>
-                    <span className="line-through text-[#B83B2B]">
-                      {formatBRL(activeRoomPricing.barRate * nightsCount)}
-                    </span>
-                  </div>
+                  {selectedRoom.rates?.[0]?.sellingRate && (
+                    <div className="flex justify-between text-[#5C646B]">
+                      <span>Tarifa de referência ({nightsCount} {nightsCount === 1 ? "noite" : "noites"})</span>
+                      <span>{formatBRLCents(selectedRoom.rates[0].sellingRate)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-[#182026] font-medium">
-                    <span>Tarifa Membro ({nightsCount} noites)</span>
+                    <span>Hospedagem ({nightsCount} {nightsCount === 1 ? "noite" : "noites"})</span>
                     <span>
-                      {formatBRL(
-                        (paymentMethod === "pix"
-                          ? activeRoomPricing.pix.pixPrice
-                          : activeRoomPricing.creditCard.installments[selectedInstallments - 1]
-                              .totalCharged) * nightsCount
+                      {formatBRLCents(
+                        paymentMethod === "pix"
+                          ? activeRoomPricingTotal.pix.pixPrice
+                          : activeRoomPricingTotal.creditCard.installments[selectedInstallments - 1]
+                              .totalCharged
                       )}
                     </span>
                   </div>
@@ -3368,26 +3502,21 @@ export default function HospedeClubApp() {
                     <>
                       <div className="flex justify-between text-[#5C646B]">
                         <span>Taxa de Limpeza da Propriedade</span>
-                        <span>{formatBRL(selectedHotel.cleaningFee || 0)}</span>
+                        <span>{formatBRLCents(selectedHotel.cleaningFee || 0)}</span>
                       </div>
                       <div className="flex justify-between text-[#5C646B]">
                         <span>Caução Reembolsável</span>
-                        <span>{formatBRL(selectedHotel.securityDeposit || 0)}</span>
+                        <span>{formatBRLCents(selectedHotel.securityDeposit || 0)}</span>
                       </div>
                     </>
                   )}
 
-                  {/* Detalhamento de Taxas e Impostos Inclusos */}
+                  {/* Condições transparentes de taxas locais e cancelamento (Certificação Hotelbeds 3.8 / 3.9) */}
                   <div className="pt-2 border-t border-[#EAE3D5] space-y-1.5 text-[11px]">
-                    <div className="flex justify-between items-center text-[#5C646B]">
-                      <span>Impostos & ISS:</span>
-                      <span className="text-[#0F5257] font-semibold">Inclusos (R$ 0,00)</span>
-                    </div>
-                    <div className="flex justify-between items-center text-[#5C646B]">
-                      <span>Taxa de serviço hoteleiro:</span>
-                      <span className="text-[#0F5257] font-semibold">Inclusa</span>
-                    </div>
-                    <div className="flex justify-between items-center text-[#5C646B] pt-0.5">
+                    <p className="text-[#5C646B] leading-relaxed">
+                      Impostos locais, taxas municipais ou serviços extras (como estacionamento) podem ser cobrados no destino conforme as condições oficiais da tarifa.
+                    </p>
+                    <div className="flex justify-between items-center text-[#5C646B] pt-0.5 gap-2">
                       <span>Política da acomodação:</span>
                       <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border ${getRoomCancellationInfo(selectedRoom).badgeClass}`}>
                         {getRoomCancellationInfo(selectedRoom).label}
@@ -3400,13 +3529,13 @@ export default function HospedeClubApp() {
                       Total
                     </span>
                     <span className="text-2xl font-semibold text-[#0F5257]">
-                      {formatBRL(
-                        (paymentMethod === "pix"
-                          ? activeRoomPricing.pix.pixPrice
-                          : activeRoomPricing.creditCard.installments[selectedInstallments - 1]
-                              .totalCharged) *
-                          nightsCount +
-                          villaExtraFeesTotal
+                      {formatBRLCents(
+                        currentCheckoutQuote?.amount ??
+                          ((paymentMethod === "pix"
+                            ? activeRoomPricingTotal.pix.pixPrice
+                            : activeRoomPricingTotal.creditCard.installments[selectedInstallments - 1]
+                                .totalCharged) +
+                            villaExtraFeesTotal)
                       )}
                     </span>
                   </div>

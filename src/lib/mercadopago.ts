@@ -120,9 +120,13 @@ async function normalizePayment(data: any, mode: CheckoutMode): Promise<MercadoP
 export async function createMercadoPagoPayment(input: PaymentInput) {
   if (input.method === "card" && !input.card) throw new Error("Informe um cartão válido.");
   const amount = (input.amountCents / 100).toFixed(2);
+  const digits = (input.cpf || "").replace(/\D/g, "");
+  const isBrazilianCpf = digits.length === 11 && !/[A-Za-z]/.test(input.cpf || "");
   const payer = input.method === "pix" && mercadoPagoConfig()?.mode === "test"
     ? { email: "test_payer@example.com", first_name: "APRO" }
-    : { email: input.email, identification: { type: "CPF", number: input.cpf } };
+    : isBrazilianCpf
+      ? { email: input.email, identification: { type: "CPF", number: digits } }
+      : { email: input.email };
   const payment = input.method === "card" && input.card
     ? { amount, payment_method: { id: input.card.methodId, type: "credit_card", token: input.card.token, installments: input.installments } }
     : { amount, expiration_time: "PT31M", payment_method: { id: "pix", type: "bank_transfer" } };

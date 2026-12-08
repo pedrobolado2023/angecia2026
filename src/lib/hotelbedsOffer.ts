@@ -7,7 +7,7 @@ type Offer = {
   checkIn: string;
   checkOut: string;
   occupancies: HotelbedsOccupancy[];
-  hotel: Pick<HotelbedsHotelResult, "code" | "name" | "address" | "categoryName" | "destinationName" | "originalCurrency">;
+  hotel: Pick<HotelbedsHotelResult, "code" | "name" | "address" | "phone" | "categoryName" | "destinationName" | "originalCurrency">;
   room: { code: string; name: string };
   rate: HotelbedsRate;
 };

@@ -23,6 +23,7 @@ export interface LoggedCustomer {
   fullName: string;
   email: string;
   whatsapp: string;
+  country?: string;
   cpf?: string;
   address?: {
     cep: string;
@@ -67,12 +68,14 @@ export function CustomerAuthModal({
     initialMode === "login" ? "login" : "register"
   );
 
-  // Formulário de Cadastro
+  // Formulário de Cadastro (disponível para qualquer país)
   const [fullName, setFullName] = useState("");
+  const [country, setCountry] = useState("Brasil");
   const [whatsapp, setWhatsapp] = useState("");
   const [cpf, setCpf] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const isBrazil = country === "Brasil";
 
   // Endereço
   const [cep, setCep] = useState("");
@@ -128,6 +131,9 @@ export function CustomerAuthModal({
 
   // Formatação de Máscaras
   const formatPhoneMask = (v: string) => {
+    if (!isBrazil) {
+      return v.replace(/[^+\d\s().-]/g, "").slice(0, 24);
+    }
     const d = v.replace(/\D/g, "").slice(0, 11);
     if (d.length <= 2) return d;
     if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
@@ -136,6 +142,9 @@ export function CustomerAuthModal({
   };
 
   const formatCpfMask = (v: string) => {
+    if (!isBrazil) {
+      return v.replace(/[^A-Za-z0-9-]/g, "").toUpperCase().slice(0, 20);
+    }
     const d = v.replace(/\D/g, "").slice(0, 11);
     if (d.length <= 3) return d;
     if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`;
@@ -144,13 +153,17 @@ export function CustomerAuthModal({
   };
 
   const formatCepMask = (v: string) => {
+    if (!isBrazil) {
+      return v.replace(/[^A-Za-z0-9\s-]/g, "").toUpperCase().slice(0, 20);
+    }
     const d = v.replace(/\D/g, "").slice(0, 8);
     if (d.length <= 5) return d;
     return `${d.slice(0, 5)}-${d.slice(5)}`;
   };
 
-  // Consulta automática do ViaCEP
+  // Consulta automática do ViaCEP (somente Brasil)
   const handleCepLookup = async (rawCep: string) => {
+    if (!isBrazil) return;
     const clean = rawCep.replace(/\D/g, "");
     if (clean.length === 8) {
       setIsLoadingCep(true);
@@ -182,15 +195,24 @@ export function CustomerAuthModal({
       return;
     }
 
-    const cleanCpfDigits = cpf.replace(/\D/g, "");
-    if (!isValidCPF(cleanCpfDigits)) {
-      setErrorMessage("CPF inválido. Por favor, digite um CPF válido.");
+    if (isBrazil) {
+      const cleanCpfDigits = cpf.replace(/\D/g, "");
+      if (!isValidCPF(cleanCpfDigits)) {
+        setErrorMessage("CPF inválido. Por favor, digite um CPF válido.");
+        return;
+      }
+    } else if (cpf.replace(/[^A-Za-z0-9]/g, "").length < 5) {
+      setErrorMessage("Informe um número de Passaporte ou Documento Nacional válido (mínimo 5 caracteres).");
       return;
     }
 
     const cleanPhoneDigits = whatsapp.replace(/\D/g, "");
-    if (cleanPhoneDigits.length < 10) {
-      setErrorMessage("Telefone WhatsApp inválido. Digite o DDD + Número celular.");
+    if (cleanPhoneDigits.length < (isBrazil ? 10 : 8) || cleanPhoneDigits.length > 16) {
+      setErrorMessage(
+        isBrazil
+          ? "Telefone WhatsApp inválido. Digite o DDD + Número celular."
+          : "Informe um telefone internacional válido com código do país (ex: +34 612 345 678)."
+      );
       return;
     }
 
@@ -200,7 +222,11 @@ export function CustomerAuthModal({
     }
 
     if (!cep.trim() || !street.trim() || !city.trim() || !state.trim()) {
-      setErrorMessage("Preencha seu endereço completo (CEP, Rua, Cidade e Estado).");
+      setErrorMessage(
+        isBrazil
+          ? "Preencha seu endereço completo (CEP, Rua, Cidade e Estado)."
+          : "Preencha seu endereço completo (Código Postal, Rua, Cidade e Estado/Província)."
+      );
       return;
     }
 
@@ -212,6 +238,7 @@ export function CustomerAuthModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fullName,
+          country,
           whatsapp,
           cpf,
           email,
@@ -238,6 +265,10 @@ export function CustomerAuthModal({
 
       if (data.customer) {
         onAuthSuccess(data.customer);
+      }
+      if (data.autoVerified) {
+        onClose();
+        return;
       }
 
       setVerificationTarget(email);
@@ -550,10 +581,42 @@ export function CustomerAuthModal({
         {activeTab === "register" && (
           <form onSubmit={handleRegisterSubmit} className="p-5 sm:p-6 space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              {/* País / Country */}
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-medium text-[#5C646B] mb-1">
+                  País de Residência / Country *
+                </label>
+                <select
+                  value={country}
+                  onChange={(e) => {
+                    setCountry(e.target.value);
+                    setCpf("");
+                    setCep("");
+                    setState("");
+                  }}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs sm:text-sm text-[#182026] focus:outline-none focus:border-[#B8863B]"
+                >
+                  <option value="Brasil">Brasil</option>
+                  <option value="Espanha">Espanha / Spain</option>
+                  <option value="Portugal">Portugal</option>
+                  <option value="Estados Unidos">Estados Unidos / United States</option>
+                  <option value="Reino Unido">Reino Unido / United Kingdom</option>
+                  <option value="Argentina">Argentina</option>
+                  <option value="Uruguai">Uruguai</option>
+                  <option value="Chile">Chile</option>
+                  <option value="Alemanha">Alemanha / Germany</option>
+                  <option value="França">França / France</option>
+                  <option value="Itália">Itália / Italy</option>
+                  <option value="Canadá">Canadá / Canada</option>
+                  <option value="México">México</option>
+                  <option value="Outro">Outro país / Other country</option>
+                </select>
+              </div>
+
               {/* Nome Completo */}
               <div className="sm:col-span-2">
                 <label className="block text-[11px] font-medium text-[#5C646B] mb-1">
-                  Nome Completo *
+                  Nome Completo / Full Name *
                 </label>
                 <div className="relative flex items-center">
                   <User className="w-4 h-4 text-[#9A6D28] absolute left-3 pointer-events-none" />
@@ -568,10 +631,10 @@ export function CustomerAuthModal({
                 </div>
               </div>
 
-              {/* WhatsApp */}
+              {/* Telefone / WhatsApp */}
               <div>
                 <label className="block text-[11px] font-medium text-[#5C646B] mb-1">
-                  Telefone Celular (WhatsApp) *
+                  {isBrazil ? "Telefone Celular (WhatsApp) *" : "Telefone / Phone (+DDI) *"}
                 </label>
                 <div className="relative flex items-center">
                   <Phone className="w-4 h-4 text-[#9A6D28] absolute left-3 pointer-events-none" />
@@ -580,33 +643,33 @@ export function CustomerAuthModal({
                     required
                     value={whatsapp}
                     onChange={(e) => setWhatsapp(formatPhoneMask(e.target.value))}
-                    placeholder="(11) 99999-9999"
-                    maxLength={15}
+                    placeholder={isBrazil ? "(11) 99999-9999" : "+34 612 345 678"}
+                    maxLength={isBrazil ? 15 : 24}
                     className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs sm:text-sm text-[#182026] focus:outline-none focus:border-[#B8863B]"
                   />
                 </div>
               </div>
 
-              {/* CPF */}
+              {/* CPF ou Passaporte / ID */}
               <div>
                 <label className="block text-[11px] font-medium text-[#5C646B] mb-1">
-                  CPF (Titular da Reserva) *
+                  {isBrazil ? "CPF (Titular da Reserva) *" : "Passaporte / Documento ID *"}
                 </label>
                 <input
                   type="text"
                   required
                   value={cpf}
                   onChange={(e) => setCpf(formatCpfMask(e.target.value))}
-                  placeholder="000.000.000-00"
-                  maxLength={14}
+                  placeholder={isBrazil ? "000.000.000-00" : "Ex: ES12345678"}
+                  maxLength={isBrazil ? 14 : 20}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs sm:text-sm text-[#182026] focus:outline-none focus:border-[#B8863B]"
                 />
               </div>
 
-              {/* CEP com Autocomplete */}
+              {/* CEP / Código Postal */}
               <div>
                 <label className="block text-[11px] font-medium text-[#5C646B] mb-1">
-                  CEP Residencial *
+                  {isBrazil ? "CEP Residencial *" : "Código Postal / ZIP Code *"}
                 </label>
                 <div className="relative flex items-center">
                   <MapPin className="w-4 h-4 text-[#9A6D28] absolute left-3 pointer-events-none" />
@@ -619,8 +682,8 @@ export function CustomerAuthModal({
                       setCep(v);
                       handleCepLookup(v);
                     }}
-                    placeholder="00000-000"
-                    maxLength={9}
+                    placeholder={isBrazil ? "00000-000" : "Ex: 07001"}
+                    maxLength={isBrazil ? 9 : 20}
                     className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs sm:text-sm text-[#182026] focus:outline-none focus:border-[#B8863B]"
                   />
                   {isLoadingCep && (
@@ -702,16 +765,16 @@ export function CustomerAuthModal({
                 </div>
                 <div className="col-span-1">
                   <label className="block text-[11px] font-medium text-[#5C646B] mb-1">
-                    UF *
+                    {isBrazil ? "UF *" : "Estado / Prov. *"}
                   </label>
                   <input
                     type="text"
                     required
                     value={state}
-                    maxLength={2}
-                    onChange={(e) => setState(e.target.value.toUpperCase())}
-                    placeholder="SP"
-                    className="w-full px-2.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs sm:text-sm text-[#182026] focus:outline-none focus:border-[#B8863B] uppercase"
+                    maxLength={isBrazil ? 2 : 20}
+                    onChange={(e) => setState(isBrazil ? e.target.value.toUpperCase() : e.target.value)}
+                    placeholder={isBrazil ? "SP" : "Madrid"}
+                    className={`w-full px-2.5 py-2.5 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs sm:text-sm text-[#182026] focus:outline-none focus:border-[#B8863B] ${isBrazil ? "uppercase" : ""}`}
                   />
                 </div>
               </div>

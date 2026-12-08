@@ -60,6 +60,10 @@ export interface HotelbedsContentData {
   address?: string;
   city?: string;
   postalCode?: string;
+  phone?: string;
+  accommodationTypeCode?: string;
+  categoryCode?: string;
+  categoryName?: string;
   coordinates?: {
     latitude: number;
     longitude: number;
@@ -67,6 +71,7 @@ export interface HotelbedsContentData {
   heroImage?: string;
   gallery: string[];
   facilities?: string[];
+  interestPoints?: { name: string; distance?: string }[];
   remarks?: { text: string; from?: string; to?: string }[];
   roomImages?: Record<string, string[]>;
   roomTypeImages?: Record<string, string[]>;
@@ -102,8 +107,22 @@ export interface HotelbedsHotelResult {
   description?: string;
   address?: string;
   postalCode?: string;
+  phone?: string;
+  accommodationTypeCode?: string;
   facilities?: string[];
+  interestPoints?: { name: string; distance?: string }[];
+  remarks?: string[];
   rooms: HotelbedsRoom[];
+}
+
+async function safeReadJson(res: Response): Promise<{ ok: boolean; data: any; text: string }> {
+  const text = await res.text();
+  if (!text) return { ok: true, data: {}, text: "" };
+  try {
+    return { ok: true, data: JSON.parse(text), text };
+  } catch {
+    return { ok: false, data: null, text };
+  }
 }
 
 export interface HotelbedsAvailabilityResponse {
@@ -172,6 +191,7 @@ export async function checkHotelbedsStatus(): Promise<HotelbedsStatusResponse> {
       method: "GET",
       headers: {
         Accept: "application/json",
+        "Accept-Encoding": "gzip",
         "Api-key": cfg.apiKey,
         "X-Signature": signature,
       },
@@ -258,6 +278,25 @@ export async function searchHotelbedsAvailability(params: {
     return failure("Informe a ocupação e as idades reais de todas as crianças.");
   }
 
+  // Certificação Hotelbeds 2.3: máximo de 2000 hotéis por chamada de disponibilidade
+  if (params.hotelCodes && params.hotelCodes.length > 2000) {
+    const batches: HotelbedsAvailabilityResponse[] = [];
+    for (let offset = 0; offset < params.hotelCodes.length; offset += 2000) {
+      batches.push(await searchHotelbedsAvailability({ ...params, hotelCodes: params.hotelCodes.slice(offset, offset + 2000) }));
+    }
+    const mergedHotels = [...new Map(batches.flatMap((batch) => batch.hotels).map((hotel) => [hotel.code, hotel])).values()];
+    return {
+      ok: batches.some((batch) => batch.ok),
+      isSimulation: false,
+      checkIn: params.checkIn,
+      checkOut: params.checkOut,
+      total: mergedHotels.length,
+      hotels: mergedHotels,
+      contentIncomplete: batches.some((batch) => !batch.ok || batch.contentIncomplete),
+      message: batches.find((batch) => !batch.ok)?.message,
+    };
+  }
+
   try {
     const { signature } = generateHotelbedsSignature(cfg.apiKey, cfg.secret);
     const endpoint = `${hotelbedsBookingBaseUrl(cfg.environment, cfg.baseUrl)}/hotel-api/1.0/hotels`;
@@ -290,6 +329,7 @@ export async function searchHotelbedsAvailability(params: {
       method: "POST",
       headers: {
         Accept: "application/json",
+        "Accept-Encoding": "gzip",
         "Content-Type": "application/json",
         "Api-key": cfg.apiKey,
         "X-Signature": signature,
@@ -327,8 +367,8 @@ export async function searchHotelbedsAvailability(params: {
       return {
         code: h.code,
         name: h.name,
-        categoryCode: h.categoryCode,
-        categoryName: h.categoryName,
+        categoryCode: h.categoryCode || content?.categoryCode,
+        categoryName: h.categoryName || content?.categoryName,
         destinationCode: h.destinationCode,
         destinationName: h.destinationName,
         zoneCode: h.zoneCode,
@@ -346,8 +386,14 @@ export async function searchHotelbedsAvailability(params: {
         description: content?.description,
         address: content?.address,
         postalCode: content?.postalCode,
+        phone: content?.phone,
+        accommodationTypeCode: content?.accommodationTypeCode,
         city: content?.city,
         facilities: content?.facilities || [],
+        interestPoints: content?.interestPoints || [],
+        remarks: (content?.remarks || [])
+          .filter((item) => (!item.from || item.from <= params.checkOut) && (!item.to || item.to >= params.checkIn))
+          .map((item) => item.text),
         rooms: (h.rooms || []).map((r: any) => {
           const resolvedRoomImages = [...new Set(content?.roomImages?.[r.code] || [])];
           const roomHeroImage = resolvedRoomImages[0];
@@ -418,7 +464,7 @@ export async function searchHotelbedsAvailability(params: {
         for (const rate of room.rates) {
           const { offerToken: _token, ...quotedRate } = rate;
           rate.offerToken = signHotelbedsOffer({ checkIn: params.checkIn, checkOut: params.checkOut, occupancies,
-            hotel: { code: hotel.code, name: hotel.name, address: hotel.address, categoryName: hotel.categoryName,
+            hotel: { code: hotel.code, name: hotel.name, address: hotel.address, phone: hotel.phone, categoryName: hotel.categoryName,
               destinationName: hotel.destinationName, originalCurrency: hotel.originalCurrency },
             room: { code: room.code, name: room.name }, rate: quotedRate });
         }
@@ -450,19 +496,21 @@ export interface HotelbedsPax {
 }
 
 /**
- * Validação de tarifa antes do fechamento (CheckRate)
+ * Validação em lote de até 10 tarifas antes do fechamento (Certificação 2.6 - CheckRate)
  */
-export async function checkHotelbedsRate(rateKey: string): Promise<{
+export async function checkHotelbedsRates(rateKeys: string[]): Promise<{
   ok: boolean;
   rate?: any;
   error?: string;
 }> {
+  const uniqueKeys = [...new Set(rateKeys.filter(Boolean))].slice(0, 10);
+  if (!uniqueKeys.length) return { ok: false, error: "Nenhuma tarifa informada para CheckRate." };
   const cfg = getHotelbedsConfig();
   if (!cfg.apiKey || !cfg.secret) {
     return {
       ok: true,
       rate: {
-        rateKey,
+        rateKey: uniqueKeys[0],
         status: "CONFIRMED_AVAILABLE",
         net: 1650.0,
         currency: "BRL",
@@ -486,21 +534,34 @@ export async function checkHotelbedsRate(rateKey: string): Promise<{
       },
       body: JSON.stringify({
         language: "POR",
-        rooms: [{ rateKey }],
+        rooms: uniqueKeys.map((rateKey) => ({ rateKey })),
       }),
       signal: AbortSignal.timeout(30000),
     });
 
+    const parsed = await safeReadJson(res);
     if (!res.ok) {
-      const err = await res.text();
-      return { ok: false, error: err };
+      return { ok: false, error: parsed.data?.error?.message || parsed.text || `Erro no checkrates (${res.status})` };
+    }
+    if (!parsed.ok) {
+      return { ok: false, error: "Resposta inválida da Hotelbeds no CheckRate." };
     }
 
-    const data = await res.json();
-    return { ok: true, rate: data.hotel };
+    return { ok: true, rate: parsed.data.hotel };
   } catch (err: unknown) {
     return { ok: false, error: err instanceof Error ? err.message : "Erro no checkrates" };
   }
+}
+
+/**
+ * Validação de tarifa antes do fechamento (CheckRate)
+ */
+export async function checkHotelbedsRate(rateKey: string): Promise<{
+  ok: boolean;
+  rate?: any;
+  error?: string;
+}> {
+  return checkHotelbedsRates([rateKey]);
 }
 
 /**
@@ -578,7 +639,8 @@ export async function createHotelbedsBooking(booking: {
       signal: AbortSignal.timeout(65000),
     });
 
-    const data = await res.json();
+    const parsed = await safeReadJson(res);
+    const data = parsed.data || {};
 
     if (!res.ok) {
       return {
@@ -586,6 +648,9 @@ export async function createHotelbedsBooking(booking: {
         isSimulation: false,
         error: data.error?.message || `Erro Hotelbeds (${res.status})`,
       };
+    }
+    if (!parsed.ok) {
+      return { ok: false, isSimulation: false, error: "Resposta inválida da Hotelbeds na confirmação." };
     }
 
     const hbRef = data.booking?.reference;
@@ -650,13 +715,17 @@ export async function getHotelbedsBookingDetail(bookingReference: string): Promi
       signal: AbortSignal.timeout(30000),
     });
 
-    const data = await res.json();
+    const parsed = await safeReadJson(res);
+    const data = parsed.data || {};
     if (!res.ok) {
       return {
         ok: false,
         isSimulation: false,
         error: data.error?.message || `Erro ao consultar reserva (${res.status})`,
       };
+    }
+    if (!parsed.ok) {
+      return { ok: false, isSimulation: false, error: "Resposta inválida da Hotelbeds ao consultar reserva." };
     }
 
     return {
@@ -720,13 +789,17 @@ export async function cancelHotelbedsBooking(
       signal: AbortSignal.timeout(30000),
     });
 
-    const data = await res.json();
+    const parsed = await safeReadJson(res);
+    const data = parsed.data || {};
     if (!res.ok) {
       return {
         ok: false,
         isSimulation: false,
         error: data.error?.message || `Erro ao cancelar reserva (${res.status})`,
       };
+    }
+    if (!parsed.ok) {
+      return { ok: false, isSimulation: false, error: "Resposta inválida da Hotelbeds ao cancelar reserva." };
     }
 
     return {

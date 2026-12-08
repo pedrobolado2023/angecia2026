@@ -43,6 +43,26 @@ comerciais à equipe de certificação, sem declarar cobertura de produtos não 
   genérico que prometia ausência de qualquer cobrança local foi substituído.
 - Preço de venda obrigatório (`hotelMandatory`) respeitado também na apresentação
   e nas opções de parcelamento, mantendo a validação de valor no servidor.
+- **Technical (1):** `Accept-Encoding: gzip` explícito em todas as requisições Hotelbeds,
+  leitura segura de respostas de erro não-JSON e `/api/hotelbeds/status` protegido por
+  autenticação administrativa.
+- **Workflow & Availability (2 e 3):** fatiamento automático de `hotelCodes` em lotes de
+  até 2000 códigos, suporte a `checkHotelbedsRates` em lote (até 10 `rateKey`s), paginação
+  de resultados (12 hotéis por página), remoção do texto fixo de impostos inclusos no
+  checkout, cálculo exato sobre o total da estadia (sem divergência por arredondamento de
+  diárias) e exibição das condições/rateComments **antes** do aceite de termos e pagamento.
+- **Voucher (4):** preço removido do voucher PDF entregue ao hotel (mantendo a cláusula
+  legal obrigatória `Payable through ... VAT: ... Reference: ...`), telefone do hotel
+  adicionado e envio automático do voucher PDF por e-mail via `RESEND_API_KEY` (`src/lib/voucherEmail.ts`).
+- **Content (5):** todas as imagens do hotel preservadas (sem limite de 12), suporte a
+  todas as categorias (estrelas, chaves/keys, apart-hotéis, pousadas), extração e exibição
+  de pontos de interesse (`interestPoints`), telefone e avisos/remarks na ficha do hotel.
+- **Cadastro e Checkout Internacionais:** cadastro e checkout liberados para qualquer país
+  (aceitando passaporte/documento nacional, código postal e telefone internacional), sem
+  exigir CPF ou verificação de WhatsApp brasileiro para usuários de outros países.
+- **Live & Non-breaking Changes (6):** botão de simulação e cancelamento de reserva
+  (`SIMULATION` -> `CANCELLATION`) em `Minhas Reservas`, regex flexível de `rateCommentsId`
+  e suporte a moedas ISO de 3 letras.
 
 ## Configuração e deploy
 
@@ -61,6 +81,7 @@ A varredura semanal só é habilitada em Hotelbeds production, por opção expl�
 
 ```powershell
 node scripts/test-hotelbeds-certification.cjs
+node scripts/test-playwright-certification.mjs
 npm run build
 ```
 

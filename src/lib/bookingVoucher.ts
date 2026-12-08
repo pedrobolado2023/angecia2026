@@ -8,14 +8,13 @@ import { supplierVoucherNotice, voucherBoard, voucherCategory, voucherComments }
 const CONTACT = "contato@hospedeclub.com.br";
 const INK = "#182026";
 const GOLD = "#82591F";
-const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 function displayDate(date: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(date) ? date.split("-").reverse().join("/") : date;
 }
 
 export function renderBookingVoucher(order: CheckoutOrder, example = false): Promise<Buffer> {
-  const { booking, checkOut, paxes, method, voucherDetails: details } = order.payload;
+  const { booking, checkOut, paxes, voucherDetails: details } = order.payload;
   const pdf = new PDFDocument({ size: "A4", margin: 44, bufferPages: true,
     info: { Title: "Voucher de hospedagem | Hóspede Club", Author: "Hóspede Club" } });
   const chunks: Buffer[] = [];
@@ -54,22 +53,33 @@ export function renderBookingVoucher(order: CheckoutOrder, example = false): Pro
   line(booking.hotelName, true);
   line(details?.address || "Endereço não informado pelo fornecedor.");
   if (details?.destination || details?.category) line([details.destination, voucherCategory(details.category)].filter(Boolean).join(" | "));
+  if (details?.phone) line(`Telefone do hotel: ${details.phone}`);
   line(`Quarto: ${translateHotelbedsRoomName(booking.roomName)}${details?.board ? `  |  Regime: ${voucherBoard(details.board)}` : ""}`);
   line(`Entrada: ${displayDate(booking.checkInDate)}  |  Saída: ${displayDate(checkOut)}  |  Diárias: ${booking.nightsCount}`);
 
   section("Hóspedes");
-  const cpfEnd = booking.primaryCpf?.replace(/\D/g, "").slice(-4);
+  const docRaw = (booking.primaryCpf || "").trim();
+  const docDigits = docRaw.replace(/\D/g, "");
+  const isBrazilDoc = (booking.primaryCountry || "Brasil").toLowerCase() === "brasil" && docDigits.length === 11;
+  const docEnd = docRaw.slice(-4);
   const guests = paxes?.length ? paxes : [{ name: booking.primaryFirstName, surname: booking.primaryLastName, age: undefined }];
   for (const [index, guest] of guests.entries()) {
     const tags = [index === 0 ? "Titular" : "", typeof guest.age === "number" ? `${guest.age} anos` : ""].filter(Boolean);
     line(`${guest.name || ""} ${guest.surname || ""}${tags.length ? ` (${tags.join(", ")})` : ""}`.trim());
   }
-  if (cpfEnd) line(`CPF do titular com final ${cpfEnd}`);
+  if (docEnd) line(`${isBrazilDoc ? "CPF" : "Documento"} do titular com final ${docEnd}`);
 
-  section("Pagamento");
-  const installments = order.payment?.installments ?? booking.installments ?? 1;
-  line(`Valor pago: ${BRL.format(order.amount_cents / 100)}`, true);
-  line(method === "pix" ? "Pix à vista" : `Cartão de crédito em ${installments} ${installments === 1 ? "parcela" : "parcelas"}`);
+  // Certificação Hotelbeds 4.5: não exibir o preço da reserva no voucher entregue ao hotel;
+  // destacar a cláusula legal obrigatória de pagamento do fornecedor.
+  section("Informação de pagamento / Payment information");
+  line("Reserva pré-paga pela agência (Prepaid booking). Taxas locais, quando aplicáveis, são pagas diretamente no destino.");
+  const supplierNotice = details?.supplier && order.voucher
+    ? supplierVoucherNotice(details.supplier, order.voucher) : order.supplier_remarks;
+  if (supplierNotice) {
+    line(supplierNotice, true);
+  } else {
+    line("A identificação fiscal do fornecedor ainda não está disponível neste registro. Solicite ao atendimento a versão atualizada do voucher.");
+  }
 
   section("Política de cancelamento");
   const cancellationPolicy = details?.cancellationPolicy ?? hotelCancellationPolicy(details?.cancellationPolicies, details?.currency);
@@ -81,15 +91,10 @@ export function renderBookingVoucher(order: CheckoutOrder, example = false): Pro
   }
 
   section("Condições da hospedagem");
-  if (details?.rateComments) line(voucherComments(details.rateComments));
-  const supplierNotice = details?.supplier && order.voucher
-    ? supplierVoucherNotice(details.supplier, order.voucher) : order.supplier_remarks;
-  if (supplierNotice) {
-    section("Informação legal do fornecedor");
-    line(supplierNotice);
+  if (details?.rateComments) {
+    line(voucherComments(details.rateComments));
   } else {
-    section("Informação do fornecedor pendente");
-    line("A identificação fiscal do fornecedor ainda não está disponível neste registro. Solicite ao atendimento a versão atualizada do voucher.");
+    line("Apresente um documento de identificação oficial no check-in.");
   }
   section("Atendimento");
   line("Apresente o voucher e um documento de identificação no check-in.");

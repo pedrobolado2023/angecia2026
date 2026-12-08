@@ -29,6 +29,9 @@ export async function POST(request: NextRequest) {
     const order = await getCheckoutOrder(body.orderId, customer);
     if (!order) return json({ error: "Cotação não encontrada." }, 404);
     if (order.state !== "quoted") return json(checkoutResponse(order));
+    if (body.acceptedTerms !== true && order.payload.termsAccepted !== true) {
+      return json({ error: "Leia e aceite os termos e condições da tarifa antes de pagar." }, 400);
+    }
     if (order.payload.mode !== config.mode) return json({ error: "Cotação expirada. Confira novamente o preço." }, 409);
     if (new Date(order.expires_at).getTime() <= Date.now()) return json({ error: "Cotação expirada. Confira novamente o preço." }, 409);
     let card;

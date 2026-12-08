@@ -243,7 +243,8 @@ export async function saveCustomerToPostgres(
       const lastName = names.slice(1).join(" ") || "";
       const cleanEmail = customer.email.trim().toLowerCase();
       const cleanWhatsapp = customer.whatsapp.replace(/\D/g, "");
-      const cleanCpf = (customer.cpf || "").replace(/\D/g, "");
+      const cleanDoc = (customer.cpf || "").replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 20);
+      const country = (customer.country || "Brasil").trim().slice(0, 80) || "Brasil";
       const memberCode = customer.id?.startsWith("MEM-")
         ? customer.id
         : `MEM-${(customer.id || String(Date.now())).slice(-6).toUpperCase()}`;
@@ -287,8 +288,8 @@ export async function saveCustomerToPostgres(
         lastName,
         customer.fullName.trim(),
         cleanEmail,
-        "Brasil",
-        cleanCpf,
+        country,
+        cleanDoc,
         cleanWhatsapp,
         addr.cep || "",
         addr.street || "",
@@ -327,6 +328,7 @@ export function mapPostgresRowToCustomer(row: any): CustomerCRMRecord {
     fullName: row.full_name || `${row.first_name || ""} ${row.last_name || ""}`.trim() || "Membro Hóspede Club",
     email: (row.email || "").toLowerCase().trim(),
     whatsapp: row.whatsapp || "",
+    country: row.country || "Brasil",
     cpf: row.cpf || undefined,
     address: {
       cep: row.cep || "",

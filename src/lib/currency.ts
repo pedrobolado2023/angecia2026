@@ -16,12 +16,19 @@ interface CachedRates {
   rates: Record<string, number>;
 }
 
-// Fallbacks de segurança caso o serviço de cotações esteja fora do ar
+// Fallbacks de segurança caso o serviço de cotações esteja fora do ar (suporte non-breaking a moedas comuns)
 const FALLBACK_RATES: Record<string, number> = {
   BRL: 1.0,
   EUR: 6.25,
   USD: 5.65,
   GBP: 7.45,
+  CAD: 4.10,
+  CHF: 6.45,
+  MXN: 0.30,
+  ARS: 0.0055,
+  CLP: 0.006,
+  UYU: 0.14,
+  JPY: 0.038,
 };
 
 let cachedExchangeRates: CachedRates = {
@@ -55,6 +62,7 @@ export async function fetchLiveExchangeRates(): Promise<Record<string, number>> 
       cachedExchangeRates = {
         timestamp: now,
         rates: {
+          ...FALLBACK_RATES,
           BRL: 1.0,
           EUR: eur > 0 ? eur : FALLBACK_RATES.EUR,
           USD: usd > 0 ? usd : FALLBACK_RATES.USD,

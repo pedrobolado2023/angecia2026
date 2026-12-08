@@ -49,12 +49,24 @@ async function main() {
   assert(!ages.validGuestAges(1, 0));
   assert.deepEqual(ages.resizeGuestAges([12], 2), [12, -1]);
   const { normalizeHotelbedsContent } = load("src/lib/hotelbedsContent.ts");
-  const content = normalizeHotelbedsContent({ code: 123, facilities: [
+  const manyImages = Array.from({ length: 16 }, (_, idx) => ({
+    path: `01/012345/img_${idx + 1}.jpg`, imageTypeCode: idx === 0 ? "GEN" : "HAB",
+  }));
+  const content = normalizeHotelbedsContent({ code: 123,
+    accommodationTypeCode: "P",
+    phones: [{ phoneNumber: "+55 21 3000-1234", phoneType: "PHONEHOTEL" }],
+    interestPoints: [{ poiName: "Praia de Copacabana", distance: "350" }],
+    images: manyImages,
+    facilities: [
     { description: { content: "Garagem" }, indFee: true, indYesOrNo: true },
     { description: { content: "Internet indisponível" }, indYesOrNo: false },
     { description: { content: "Documento no check-in" }, voucher: true },
   ], issues: [{ description: { content: "Piscina fechada" }, dateFrom: "2030-01-01", dateTo: "2030-01-10" }] });
   assert.deepEqual(content.facilities, ["Garagem (cobrado à parte)", "Documento no check-in"]);
+  assert.equal(content.gallery.length, 16, "Galeria deve preservar todas as fotos disponíveis (Item 5.3)");
+  assert.equal(content.phone, "+55 21 3000-1234", "Telefone do hotel deve ser extraído (Item 4.2)");
+  assert.equal(content.interestPoints[0].name, "Praia de Copacabana", "Pontos de interesse devem ser extraídos (Item 5.6)");
+  assert.equal(content.accommodationTypeCode, "P");
   assert(content.remarks.some((item) => item.text === "Documento no check-in"));
   const { resolveRoomCancellationPolicy } = load("src/lib/cancellationPolicy.ts");
   const policies = [{ from: "2020-01-01T12:30:00-03:00", amount: "25.50" },
@@ -96,7 +108,7 @@ async function main() {
     "./currency": { fetchLiveExchangeRates: async () => ({ EUR: 6, BRL: 1 }) },
     "./hotelbedsBookingTransport": { hotelbedsBookingBaseUrl: () => "https://fixture.invalid",
       fetchHotelbedsBooking: async (url, options) => {
-        requests.push({ url, payload: JSON.parse(options.body) });
+        requests.push({ url, headers: options.headers, payload: options.body ? JSON.parse(options.body) : null });
         return new Response(JSON.stringify(url.endsWith("/checkrates") ? { hotel: {
           ...rawHotel, rooms: [{ code: "DBL", rates: [{ ...rawRate, rateComments: "Condições completas do CheckRate" }] }],
         } } : { hotels: { total: 1, hotels: [rawHotel] } }));
@@ -111,6 +123,7 @@ async function main() {
   const occupancy = [{ rooms: 1, adults: 2, children: 2, paxes: [{ type: "CH", age: 15 }, { type: "CH", age: 3 }] }];
   const search = await hotelbeds.searchHotelbedsAvailability({ checkIn: "2030-01-01", checkOut: "2030-01-03", occupancies: occupancy });
   assert(search.ok);
+  assert.equal(requests[0].headers["Accept-Encoding"], "gzip", "Availability deve enviar Accept-Encoding: gzip (Item 1)");
   assert.deepEqual(requests[0].payload.occupancies, occupancy);
   assert.equal(search.hotels[0].rooms[0].rates.length, 2);
   assert.equal(search.hotels[0].minRate, 600);
@@ -139,6 +152,40 @@ async function main() {
   const card = await createCheckoutQuote(customer, { ...body, paymentModality: "CARD", installments: 3 }, "test");
   assert.equal(card.payload.method, "card");
   assert(card.amount_cents > pix.amount_cents);
+  // Checkout internacional (qualquer país com passaporte/ID e telefone internacional)
+  const intlQuote = await createCheckoutQuote(customer, {
+    ...body, primaryCountry: "Espanha", primaryCpf: "ES12345678", primaryWhatsapp: "+34 612 345 678", acceptedTerms: false,
+  }, "test");
+  assert.equal(intlQuote.payload.booking.primaryCountry, "Espanha");
+  assert.equal(intlQuote.payload.booking.primaryCpf, "ES12345678");
+  assert.equal(intlQuote.payload.voucherDetails.phone, "+55 21 3000-1234");
+  // Validação de Voucher PDF (Item 4.2 e 4.5): telefone do hotel, cláusula legal obrigatória e SEM preço no voucher
+  const { renderBookingVoucher } = load("src/lib/bookingVoucher.ts");
+  const voucherPdf = await renderBookingVoucher({
+    id: "00000000-0000-4000-8000-000000000002",
+    customer_id: customer.id,
+    customer_email: customer.email,
+    state: "confirmed",
+    amount_cents: 85439,
+    voucher: "258-9999999",
+    supplier_remarks: null,
+    payment_id: "ORDTEST1234567890",
+    payment: null,
+    expires_at: new Date(),
+    updated_at: new Date(),
+    created_at: new Date(),
+    payload: {
+      ...intlQuote.payload,
+      voucherDetails: {
+        ...intlQuote.payload.voucherDetails,
+        supplier: { name: "HOTELBEDS S.L.U.", vatNumber: "B-60292723" },
+      },
+    },
+  });
+  assert(Buffer.isBuffer(voucherPdf) && voucherPdf.subarray(0, 5).toString() === "%PDF-");
+  const { voucherCategory } = load("src/lib/hotelbedsVoucherData.ts");
+  assert(voucherCategory("3 KEYS").includes("3 chaves"), "Categoria em chaves (Item 5.2)");
+  assert(voucherCategory("APARTHOTEL").includes("Apart-hotel"), "Categoria apart-hotel (Item 5.2)");
   const { expires, environment, ...unsigned } = offer;
   const recheckToken = signHotelbedsOffer({ ...unsigned, rate: { ...unsigned.rate, rateType: "RECHECK" } });
   const recheck = await createCheckoutQuote(customer, { ...body, offerToken: recheckToken }, "test");
@@ -176,6 +223,8 @@ async function main() {
   assert.equal(detailUrl.searchParams.get("code"), "1|20|0");
   assert.equal(detailUrl.searchParams.get("date"), "2030-01-01");
   assert.equal(detailUrl.searchParams.get("language"), "POR");
+  // Non-breaking change (Item 6.3): formato alternativo de rateCommentsId
+  assert.equal(await resolveHotelbedsRateComments("HB_102|166598|0|extra", "2030-01-01"), "Condição oficial");
   const React = require("react");
   const { renderToStaticMarkup } = require("react-dom/server");
   const { HotelSearchFilters } = load("src/components/HotelSearchFilters.tsx");
