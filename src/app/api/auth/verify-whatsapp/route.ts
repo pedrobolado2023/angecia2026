@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyWhatsAppVerificationCode, syncCustomerToLocalStore } from "@/lib/customerStore";
 import { authenticateCustomerInPostgres, getPostgresPool } from "@/lib/postgres";
 import { customerSessionConfigured, publicCustomer, setCustomerSession } from "@/lib/customerSession";
+import { sendWelcomeMemberEmail } from "@/lib/voucherEmail";
 
 export async function POST(request: NextRequest) {
   if (!customerSessionConfigured()) {
@@ -20,7 +21,12 @@ export async function POST(request: NextRequest) {
     if (getPostgresPool()) {
       try { syncCustomerToLocalStore(customer); } catch { /* O banco é a fonte de autenticação. */ }
     }
-    const response = NextResponse.json({ ok: true, message: "WhatsApp verificado com sucesso.", customer: publicCustomer(customer) },
+    await sendWelcomeMemberEmail({
+      to: customer.email,
+      customerName: customer.fullName,
+      memberId: customer.id,
+    }).catch(() => {});
+    const response = NextResponse.json({ ok: true, message: "Cadastro verificado com sucesso.", customer: publicCustomer(customer) },
       { headers: { "Cache-Control": "private, no-store" } });
     setCustomerSession(response, customer);
     return response;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { customerSessionConfigured } from "@/lib/customerSession";
 import { getPostgresPool, issuePasswordResetCode, resetCustomerPassword } from "@/lib/postgres";
 import { sendWhatsAppVerificationCode } from "@/lib/wacliService";
+import { sendVerificationCodeEmail } from "@/lib/voucherEmail";
 
 export async function POST(request: NextRequest) {
   const headers = { "Cache-Control": "private, no-store" };
@@ -18,20 +19,27 @@ export async function POST(request: NextRequest) {
     try {
       const issued = await issuePasswordResetCode(identifier);
       if (issued) {
-        const delivery = await sendWhatsAppVerificationCode({
-          phone: issued.customer.whatsapp, code: issued.code, customerName: issued.customer.fullName,
-          purpose: "password-reset",
-        });
-        if (!delivery.success) {
-          console.warn("[Recuperação de senha] Entrega não confirmada.",
-            delivery.selfNumberError ? "Destino é o próprio número do gateway." : "Falha no gateway.");
+        const [waRes, emailRes] = await Promise.allSettled([
+          sendWhatsAppVerificationCode({
+            phone: issued.customer.whatsapp, code: issued.code, customerName: issued.customer.fullName,
+            purpose: "password-reset",
+          }),
+          sendVerificationCodeEmail({
+            to: issued.customer.email, customerName: issued.customer.fullName, code: issued.code,
+            purpose: "password-reset",
+          }),
+        ]);
+        const waOk = waRes.status === "fulfilled" && waRes.value.success;
+        const emailOk = emailRes.status === "fulfilled" && emailRes.value.sent;
+        if (!waOk && !emailOk) {
+          console.warn("[Recuperação de senha] Entrega não confirmada em WhatsApp nem e-mail.");
         }
       }
     } catch {
       console.warn("[Recuperação de senha] Não foi possível concluir o envio.");
     }
     return NextResponse.json({
-      ok: true, message: "Se houver uma conta com esse cadastro, o código será enviado ao WhatsApp cadastrado.",
+      ok: true, message: "Se houver uma conta com esse cadastro, o código será enviado ao WhatsApp e ao e-mail cadastrados.",
     }, { headers });
   }
 

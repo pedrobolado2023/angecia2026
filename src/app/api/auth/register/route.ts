@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { registerCustomerProfile, CustomerAddress } from "@/lib/customerStore";
 import { sendWhatsAppVerificationCode } from "@/lib/wacliService";
+import { sendVerificationCodeEmail, sendWelcomeMemberEmail } from "@/lib/voucherEmail";
 import { customerSessionConfigured, publicCustomer, setCustomerSession } from "@/lib/customerSession";
 import { findCustomerInPostgres, getPostgresPool, saveCustomerToPostgres } from "@/lib/postgres";
 import { isValidCPF } from "@/lib/cpfValidator";
@@ -112,6 +113,11 @@ export async function POST(request: NextRequest) {
     }
 
     if (autoVerify) {
+      await sendWelcomeMemberEmail({
+        to: customer.email,
+        customerName: customer.fullName,
+        memberId: customer.id,
+      }).catch(() => {});
       const response = NextResponse.json(
         {
           ok: true,
@@ -126,15 +132,28 @@ export async function POST(request: NextRequest) {
       return response;
     }
 
-    const delivery = await sendWhatsAppVerificationCode({
-      phone: customer.whatsapp, code: verificationCode, customerName: customer.fullName,
-    });
+    const [waResult, emailResult] = await Promise.allSettled([
+      sendWhatsAppVerificationCode({
+        phone: customer.whatsapp, code: verificationCode, customerName: customer.fullName,
+      }),
+      sendVerificationCodeEmail({
+        to: customer.email, customerName: customer.fullName, code: verificationCode, purpose: "signup",
+      }),
+    ]);
+    const waOk = waResult.status === "fulfilled" && waResult.value.success && !waResult.value.mockMode;
+    const emailOk = emailResult.status === "fulfilled" && emailResult.value.sent;
+    const message =
+      waOk && emailOk
+        ? "Enviamos seu código de 6 dígitos pelo WhatsApp e por e-mail. Confirme o código para entrar."
+        : waOk
+          ? "Enviamos um código para o seu WhatsApp. Confirme o código para entrar."
+          : emailOk
+            ? "Enviamos seu código de 6 dígitos para o seu e-mail. Confirme o código para entrar."
+            : "Cadastro pendente de confirmação. Não foi possível enviar o código agora. Solicite o reenvio.";
     return NextResponse.json({
       ok: true,
       customerId: customer.id,
-      message: delivery.success && !delivery.mockMode
-        ? "Enviamos um código para o seu WhatsApp. Confirme o código para entrar."
-        : "Cadastro pendente de confirmação. Não foi possível enviar o código agora. Solicite o reenvio.",
+      message,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch {
     return NextResponse.json({ ok: false, error: "Não foi possível concluir o cadastro." }, { status: 400 });

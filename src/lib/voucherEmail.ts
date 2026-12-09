@@ -152,6 +152,260 @@ export function buildVoucherEmailContent(order: CheckoutOrder) {
   return { subject, text, html };
 }
 
+function getResendConfig() {
+  const apiKey =
+    process.env.RESEND_API_KEY?.trim() ||
+    (process.env.EMAIL_MARKETING_API_KEY?.trim().startsWith("re_")
+      ? process.env.EMAIL_MARKETING_API_KEY.trim()
+      : "");
+  const from =
+    process.env.VOUCHER_EMAIL_FROM?.trim() ||
+    "Hóspede Club <reservas@hospedeclub.com.br>";
+  return { apiKey, from };
+}
+
+function emailSocialButtonsHtml(whatsappMessage: string) {
+  const whatsappUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(whatsappMessage)}`;
+  const instagramUrl = process.env.HOSPEDE_INSTAGRAM_URL?.trim() || DEFAULT_INSTAGRAM_URL;
+  return {
+    whatsappUrl,
+    instagramUrl,
+    html: `
+          <tr>
+            <td style="padding:20px 28px 26px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td align="center" style="padding-bottom:12px;">
+                    <a href="${whatsappUrl}" target="_blank" rel="noopener noreferrer"
+                       style="display:inline-block;background-color:#1DA851;color:#FFFFFF;text-decoration:none;font-size:14px;font-weight:600;padding:13px 22px;border-radius:12px;line-height:1.2;">
+                      <img src="${SITE_URL}/email-whatsapp-icon.png" alt="" width="18" height="18" style="vertical-align:middle;margin-right:8px;border:0;display:inline-block;" />
+                      <span style="vertical-align:middle;">Falar com atendimento no WhatsApp</span>
+                    </a>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center">
+                    <a href="${instagramUrl}" target="_blank" rel="noopener noreferrer"
+                       style="display:inline-block;background-color:#C13584;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:600;padding:11px 22px;border-radius:12px;line-height:1.2;">
+                      <img src="${SITE_URL}/email-instagram-icon.png" alt="" width="17" height="17" style="vertical-align:middle;margin-right:8px;border:0;display:inline-block;" />
+                      <span style="vertical-align:middle;">Siga a Hóspede Club no Instagram</span>
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>`,
+  };
+}
+
+async function sendResendEmail(payload: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  attachments?: { filename: string; content: string }[];
+}): Promise<{ sent: boolean; reason?: string }> {
+  const { apiKey, from } = getResendConfig();
+  if (!apiKey) {
+    return { sent: false, reason: "provider_not_configured" };
+  }
+  const to = payload.to.trim();
+  if (!to) return { sent: false, reason: "missing_recipient" };
+
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject: payload.subject,
+        text: payload.text,
+        html: payload.html,
+        ...(payload.attachments?.length ? { attachments: payload.attachments } : {}),
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+
+    if (!response.ok) {
+      console.warn(`[Resend Email] Falha HTTP ${response.status} ao enviar "${payload.subject}".`);
+      return { sent: false, reason: `http_${response.status}` };
+    }
+    return { sent: true };
+  } catch (error) {
+    console.warn("[Resend Email] Exceção ao enviar:", error instanceof Error ? error.message : error);
+    return { sent: false, reason: "network_error" };
+  }
+}
+
+export async function sendVerificationCodeEmail(params: {
+  to: string;
+  customerName: string;
+  code: string;
+  purpose?: "signup" | "password-reset";
+}): Promise<{ sent: boolean; reason?: string }> {
+  const isReset = params.purpose === "password-reset";
+  const firstName = (params.customerName || "Membro").trim().split(/\s+/)[0];
+  const subject = isReset
+    ? `Código de recuperação de senha: ${params.code} — Hóspede Club`
+    : `Seu código de acesso Hóspede Club: ${params.code}`;
+  const subtitle = isReset ? "Recuperação de Senha" : "Confirmação de Cadastro";
+  const intro = isReset
+    ? "Recebemos uma solicitação para redefinir a senha da sua conta no Hóspede Club. Use o código abaixo para continuar:"
+    : "Falta apenas um passo para ativar sua conta gratuita no Hóspede Club. Digite o código de 6 dígitos abaixo no site:";
+  const social = emailSocialButtonsHtml("Olá! Preciso de ajuda com o código de acesso no Hóspede Club.");
+
+  const text = [
+    `Olá, ${firstName}!`,
+    "",
+    intro,
+    "",
+    `CÓDIGO: ${params.code}`,
+    "",
+    "Este código é válido por 15 minutos. Se você não solicitou este código, ignore esta mensagem.",
+    "",
+    `WhatsApp de atendimento: ${social.whatsappUrl}`,
+    `Instagram: ${social.instagramUrl}`,
+  ].join("\n");
+
+  const html = `<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /></head>
+<body style="margin:0;padding:0;background-color:#FAF7F2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#182026;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FAF7F2;padding:28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #E5DEC9;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="padding:24px 28px 18px;border-bottom:1px solid #EFE8DB;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="vertical-align:middle;padding-right:12px;">
+                    <img src="${SITE_URL}/voucher-logo.png" alt="Hóspede Club" width="40" height="40" style="display:block;border-radius:10px;border:0;" />
+                  </td>
+                  <td style="vertical-align:middle;">
+                    <div style="font-family:Georgia,'Times New Roman',serif;font-size:20px;letter-spacing:0.06em;color:#182026;">HÓSPEDE CLUB</div>
+                    <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.15em;color:#9A6D28;font-weight:600;margin-top:2px;">${escapeHtml(subtitle)}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 28px 8px;">
+              <p style="margin:0 0 10px;font-size:15px;color:#182026;">Olá, <strong>${escapeHtml(firstName)}</strong>!</p>
+              <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#465058;">${escapeHtml(intro)}</p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FAF7F2;border:1px solid #E5DEC9;border-radius:12px;">
+                <tr>
+                  <td align="center" style="padding:20px;">
+                    <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.16em;color:#9A6D28;font-weight:600;margin-bottom:6px;">Código de verificação</div>
+                    <div style="font-family:'Courier New',Courier,monospace;font-size:32px;font-weight:700;letter-spacing:0.28em;color:#0F5257;">${escapeHtml(params.code)}</div>
+                    <div style="font-size:11px;color:#5C646B;margin-top:8px;">Válido por 15 minutos</div>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:16px 0 0;font-size:12px;line-height:1.6;color:#5C646B;">
+                Se você não solicitou este código, basta ignorar este e-mail.
+              </p>
+            </td>
+          </tr>
+          ${social.html}
+          <tr>
+            <td style="padding:16px 28px;border-top:1px solid #EFE8DB;background-color:#FAF7F2;font-size:11px;color:#5C646B;text-align:center;">
+              Hóspede Club · <a href="mailto:contato@hospedeclub.com.br" style="color:#82591F;text-decoration:underline;">contato@hospedeclub.com.br</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return sendResendEmail({ to: params.to, subject, text, html });
+}
+
+export async function sendWelcomeMemberEmail(params: {
+  to: string;
+  customerName: string;
+  memberId?: string;
+}): Promise<{ sent: boolean; reason?: string }> {
+  const firstName = (params.customerName || "Membro").trim().split(/\s+/)[0];
+  const subject = "Bem-vindo(a) ao Hóspede Club — Sua conta de membro está ativa!";
+  const social = emailSocialButtonsHtml("Olá! Acabei de criar minha conta no Hóspede Club e tenho uma dúvida.");
+
+  const text = [
+    `Olá, ${firstName}!`,
+    "",
+    "Seja bem-vindo(a) ao Hóspede Club! Sua conta gratuita de membro já está ativa e pronta para reservar hotéis com condições exclusivas.",
+    params.memberId ? `Código de membro: ${params.memberId}` : "",
+    "",
+    `Acesse o site: ${SITE_URL}`,
+    `WhatsApp de atendimento: ${social.whatsappUrl}`,
+    `Instagram: ${social.instagramUrl}`,
+  ].filter(Boolean).join("\n");
+
+  const html = `<!doctype html>
+<html lang="pt-BR">
+<head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /></head>
+<body style="margin:0;padding:0;background-color:#FAF7F2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#182026;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FAF7F2;padding:28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#FFFFFF;border:1px solid #E5DEC9;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="padding:24px 28px 18px;border-bottom:1px solid #EFE8DB;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td style="vertical-align:middle;padding-right:12px;">
+                    <img src="${SITE_URL}/voucher-logo.png" alt="Hóspede Club" width="40" height="40" style="display:block;border-radius:10px;border:0;" />
+                  </td>
+                  <td style="vertical-align:middle;">
+                    <div style="font-family:Georgia,'Times New Roman',serif;font-size:20px;letter-spacing:0.06em;color:#182026;">HÓSPEDE CLUB</div>
+                    <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.15em;color:#9A6D28;font-weight:600;margin-top:2px;">Boas-vindas ao Clube</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:24px 28px 10px;">
+              <p style="margin:0 0 12px;font-size:16px;color:#182026;">Olá, <strong>${escapeHtml(firstName)}</strong>!</p>
+              <p style="margin:0 0 16px;font-size:14px;line-height:1.6;color:#465058;">
+                Sua conta gratuita de membro no <strong>Hóspede Club</strong> foi ativada com sucesso. Agora você já pode pesquisar hospedagens e concluir suas reservas com emissão de voucher oficial.
+              </p>
+              ${params.memberId ? `<p style="margin:0 0 18px;font-size:12px;color:#5C646B;">Código de membro: <strong style="color:#182026;">${escapeHtml(params.memberId)}</strong></p>` : ""}
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:6px 0 4px;">
+                <tr>
+                  <td>
+                    <a href="${SITE_URL}" target="_blank" rel="noopener noreferrer"
+                       style="display:inline-block;background-color:#B8863B;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:600;padding:12px 22px;border-radius:12px;">
+                      Explorar hotéis no Hóspede Club
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          ${social.html}
+          <tr>
+            <td style="padding:16px 28px;border-top:1px solid #EFE8DB;background-color:#FAF7F2;font-size:11px;color:#5C646B;text-align:center;">
+              Hóspede Club · <a href="mailto:contato@hospedeclub.com.br" style="color:#82591F;text-decoration:underline;">contato@hospedeclub.com.br</a>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return sendResendEmail({ to: params.to, subject, text, html });
+}
+
 /**
  * Envio automático do voucher PDF ao cliente final após confirmação na Hotelbeds
  * (Certificação Hotelbeds 4.1 - entrega obrigatória do voucher).
@@ -167,56 +421,32 @@ export async function sendBookingVoucherEmail(order: CheckoutOrder): Promise<{
     return { sent: false, reason: "order_not_confirmed" };
   }
 
-  const apiKey =
-    process.env.RESEND_API_KEY?.trim() ||
-    (process.env.EMAIL_MARKETING_API_KEY?.trim().startsWith("re_")
-      ? process.env.EMAIL_MARKETING_API_KEY.trim()
-      : "");
-
+  const { apiKey } = getResendConfig();
   if (!apiKey) {
     console.info("[Voucher Email] RESEND_API_KEY não configurada; voucher disponível para download autenticado.");
     return { sent: false, reason: "provider_not_configured" };
   }
 
-  const from =
-    process.env.VOUCHER_EMAIL_FROM?.trim() ||
-    "Hóspede Club <reservas@hospedeclub.com.br>";
   const to = order.payload.booking.primaryEmail?.trim() || order.customer_email;
   if (!to) return { sent: false, reason: "missing_recipient" };
 
   try {
     const pdf = await renderBookingVoucher(order);
     const { subject, text, html } = buildVoucherEmailContent(order);
-
-    const response = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: [to],
-        subject,
-        text,
-        html,
-        attachments: [
-          {
-            filename: `voucher-${order.voucher}.pdf`,
-            content: pdf.toString("base64"),
-          },
-        ],
-      }),
-      signal: AbortSignal.timeout(15000),
+    return sendResendEmail({
+      to,
+      subject,
+      text,
+      html,
+      attachments: [
+        {
+          filename: `voucher-${order.voucher}.pdf`,
+          content: pdf.toString("base64"),
+        },
+      ],
     });
-
-    if (!response.ok) {
-      console.warn(`[Voucher Email] Falha ao enviar voucher (${response.status}) para pedido ${order.id}.`);
-      return { sent: false, reason: `http_${response.status}` };
-    }
-    return { sent: true };
   } catch (error) {
-    console.warn("[Voucher Email] Exceção ao enviar voucher:", error instanceof Error ? error.message : error);
+    console.warn("[Voucher Email] Exceção ao gerar/enviar voucher:", error instanceof Error ? error.message : error);
     return { sent: false, reason: "network_error" };
   }
 }

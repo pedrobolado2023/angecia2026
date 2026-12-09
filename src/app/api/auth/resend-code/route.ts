@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resendCustomerWhatsAppCode } from "@/lib/customerStore";
 import { sendWhatsAppVerificationCode } from "@/lib/wacliService";
+import { sendVerificationCodeEmail } from "@/lib/voucherEmail";
 import { getPostgresPool, issuePostgresCode } from "@/lib/postgres";
 import { customerSessionConfigured } from "@/lib/customerSession";
 
@@ -16,14 +17,19 @@ export async function POST(request: NextRequest) {
   try {
     const issued = getPostgresPool() ? await issuePostgresCode(identifier) : resendCustomerWhatsAppCode(identifier);
     if (issued) {
-      await sendWhatsAppVerificationCode({
-        phone: issued.customer.whatsapp, code: issued.newCode, customerName: issued.customer.fullName,
-      });
+      await Promise.allSettled([
+        sendWhatsAppVerificationCode({
+          phone: issued.customer.whatsapp, code: issued.newCode, customerName: issued.customer.fullName,
+        }),
+        sendVerificationCodeEmail({
+          to: issued.customer.email, customerName: issued.customer.fullName, code: issued.newCode, purpose: "signup",
+        }),
+      ]);
     }
   } catch {
     // A resposta não revela se o cadastro existe.
   }
   return NextResponse.json({
-    ok: true, message: "Se o cadastro estiver ativo e puder receber outro código, ele será enviado ao WhatsApp cadastrado.",
+    ok: true, message: "Se o cadastro estiver ativo e puder receber outro código, ele será enviado ao WhatsApp e ao e-mail cadastrados.",
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
