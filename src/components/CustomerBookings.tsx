@@ -31,6 +31,7 @@ export function CustomerBookings() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState("");
+  const [sendingEmail, setSendingEmail] = useState("");
   const [cancelling, setCancelling] = useState("");
   const [cancelPreview, setCancelPreview] = useState<Record<string, { amount?: number; currency?: string }>>({});
   const [notice, setNotice] = useState("");
@@ -65,6 +66,28 @@ export function CustomerBookings() {
       setError(failure instanceof Error ? failure.message : "Falha ao atualizar reserva.");
     } finally {
       setRefreshing("");
+    }
+  }
+
+  async function resendVoucherEmail(booking: CustomerBooking) {
+    setSendingEmail(booking.id);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/bookings/voucher", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId: booking.id }),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) {
+        throw new Error(data.error || "Não foi possível enviar o voucher por e-mail.");
+      }
+      setNotice(`Voucher enviado com sucesso para ${data.email}.`);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Falha ao enviar o voucher por e-mail.");
+    } finally {
+      setSendingEmail("");
     }
   }
 
@@ -124,25 +147,45 @@ export function CustomerBookings() {
     }
   }
 
-  return <section aria-labelledby="customer-bookings-title" className="my-5 border-y border-[#DFD5C5] py-5">
-    <h4 id="customer-bookings-title" className="font-editorial text-2xl">Minhas reservas</h4>
-    {loading && <p role="status" className="my-3 text-sm">Carregando suas reservas...</p>}
-    {notice && <p role="status" className="my-3 rounded-lg bg-[#0F5257]/10 p-3 text-sm text-[#0F5257]">{notice}</p>}
-    {error && <div role="alert" className="my-3 text-sm text-[#A33224]">
+  return <section aria-labelledby="customer-bookings-title" className="space-y-3">
+    <div className="flex items-center justify-between">
+      <h4 id="customer-bookings-title" className="font-editorial text-xl text-[#182026]">Minhas reservas</h4>
+      {!loading && bookings.length > 0 && (
+        <span className="text-xs text-[#5C646B]">{bookings.length} {bookings.length === 1 ? "reserva nesta página" : "reservas nesta página"}</span>
+      )}
+    </div>
+    {loading && <p role="status" className="py-4 text-sm text-[#5C646B]">Carregando suas reservas...</p>}
+    {notice && <p role="status" className="rounded-xl bg-[#0F5257]/10 p-3 text-xs font-medium text-[#0F5257]">{notice}</p>}
+    {error && <div role="alert" className="rounded-xl bg-[#B83B2B]/10 p-3 text-xs text-[#A33224]">
       <p>{error}</p>
-      <button type="button" onClick={() => setRevision((value) => value + 1)} className="mt-2 underline">Tentar novamente</button>
+      <button type="button" onClick={() => setRevision((value) => value + 1)} className="mt-1.5 font-semibold underline">Tentar novamente</button>
     </div>}
-    {!loading && !error && !bookings.length && <p className="my-3 text-sm text-[#5C646B]">Você ainda não tem reservas nesta conta.</p>}
-    {!loading && bookings.map((booking) => <article key={booking.id} className="mt-3 rounded-xl border border-[#E2D9C8] p-4 text-sm">
-      <span className={`font-semibold ${booking.status === "cancelled" ? "text-[#A33224]" : "text-[#0F5257]"}`}>
-        {statuses[booking.status] || "Status em verificação"}
-      </span>
-      <h5 className="mt-2 font-semibold">{booking.hotelName}</h5>
-      <p>{booking.roomName}</p>
-      <p className="mt-1">{date(booking.checkIn)} a {date(booking.checkOut)}</p>
-      <p>{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(booking.amount)}</p>
-      {booking.reference && <p className="mt-1">Referência da hospedagem {booking.reference}</p>}
-      <p className="mt-1 break-all text-xs text-[#5C646B]">Pedido {booking.id}</p>
+    {!loading && !error && !bookings.length && (
+      <div className="rounded-xl border border-[#EAE3D5] bg-[#FAF7F2] p-6 text-center text-sm text-[#5C646B]">
+        Você ainda não tem reservas nesta conta.
+      </div>
+    )}
+    {!loading && bookings.map((booking) => <article key={booking.id} className="rounded-xl border border-[#E2D9C8] bg-[#FAF7F2]/40 p-4 text-xs sm:text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+          booking.status === "cancelled"
+            ? "bg-[#B83B2B]/10 text-[#A33224]"
+            : booking.status === "confirmed"
+              ? "bg-[#0F5257]/10 text-[#0F5257]"
+              : "bg-[#B8863B]/15 text-[#9A6D28]"
+        }`}>
+          {statuses[booking.status] || "Status em verificação"}
+        </span>
+        <span className="font-semibold text-[#182026] tabular-nums">
+          {new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(booking.amount)}
+        </span>
+      </div>
+      <h5 className="mt-2 text-sm font-semibold text-[#182026]">{booking.hotelName}</h5>
+      <p className="text-xs text-[#465058]">{booking.roomName} · {date(booking.checkIn)} a {date(booking.checkOut)}</p>
+      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-[#5C646B]">
+        {booking.reference && <span>Ref. Hotelbeds: <strong className="text-[#182026]">{booking.reference}</strong></span>}
+        <span className="break-all">Pedido: {booking.id}</span>
+      </div>
       {cancelPreview[booking.id] && (
         <div className="mt-3 rounded-lg border border-[#B83B2B]/30 bg-[#B83B2B]/5 p-3 text-xs text-[#182026]">
           <p className="font-semibold text-[#A33224]">Confirmação de cancelamento</p>
@@ -164,27 +207,32 @@ export function CustomerBookings() {
           </div>
         </div>
       )}
-      <div className="mt-3 flex flex-wrap gap-3">
-        {booking.canDownload && <a className="rounded-lg bg-[#B8863B] px-3 py-2 text-white"
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+        {booking.canDownload && <a className="rounded-lg bg-[#B8863B] px-3 py-1.5 font-medium text-white hover:bg-[#9A6D28]"
           href={`/api/bookings/voucher?orderId=${encodeURIComponent(booking.id)}`}>Baixar voucher PDF</a>}
+        {booking.canDownload && <button type="button" disabled={!!sendingEmail}
+          className="rounded-lg bg-[#0F5257] px-3 py-1.5 font-medium text-white hover:bg-[#146B72] disabled:opacity-50"
+          onClick={() => resendVoucherEmail(booking)}>
+          {sendingEmail === booking.id ? "Enviando..." : "Enviar por e-mail"}
+        </button>}
         {booking.reference && <button type="button" disabled={!!refreshing}
-          className="rounded-lg border border-[#E2D9C8] px-3 py-2 disabled:opacity-50" onClick={() => refresh(booking)}>
+          className="rounded-lg border border-[#E2D9C8] bg-white px-3 py-1.5 disabled:opacity-50" onClick={() => refresh(booking)}>
           {refreshing === booking.id ? "Atualizando..." : "Atualizar status"}
         </button>}
         {booking.reference && booking.status === "confirmed" && !cancelPreview[booking.id] && (
           <button type="button" disabled={!!cancelling}
-            className="rounded-lg border border-[#B83B2B]/40 px-3 py-2 text-[#A33224] hover:bg-[#B83B2B]/5 disabled:opacity-50"
+            className="rounded-lg border border-[#B83B2B]/40 bg-white px-3 py-1.5 text-[#A33224] hover:bg-[#B83B2B]/5 disabled:opacity-50"
             onClick={() => simulateCancellation(booking)}>
             {cancelling === booking.id ? "Simulando..." : "Cancelar reserva"}
           </button>
         )}
-        <a href={`mailto:contato@hospedeclub.com.br?subject=${encodeURIComponent(`Reserva ${booking.reference || booking.id}`)}`} className="self-center underline">Atendimento</a>
+        <a href={`mailto:contato@hospedeclub.com.br?subject=${encodeURIComponent(`Reserva ${booking.reference || booking.id}`)}`} className="ml-auto text-[11px] text-[#5C646B] underline">Atendimento</a>
       </div>
     </article>)}
-    {!loading && (page > 1 || hasMore) && <div className="mt-4 flex items-center justify-between text-sm">
-      <button type="button" disabled={page === 1} onClick={() => setPage((value) => value - 1)} className="disabled:opacity-40">Anterior</button>
-      <span>Página {page}</span>
-      <button type="button" disabled={!hasMore} onClick={() => setPage((value) => value + 1)} className="disabled:opacity-40">Próxima</button>
+    {!loading && (page > 1 || hasMore) && <div className="flex items-center justify-between pt-2 text-xs font-medium">
+      <button type="button" disabled={page === 1} onClick={() => setPage((value) => value - 1)} className="rounded-lg border border-[#E2D9C8] px-3 py-1.5 disabled:opacity-40">Anterior</button>
+      <span className="text-[#5C646B]">Página {page}</span>
+      <button type="button" disabled={!hasMore} onClick={() => setPage((value) => value + 1)} className="rounded-lg border border-[#E2D9C8] px-3 py-1.5 disabled:opacity-40">Próxima</button>
     </div>}
   </section>;
 }

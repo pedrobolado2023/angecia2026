@@ -220,6 +220,7 @@ export default function HospedeClubApp() {
 
   const [isClubMember, setIsClubMember] = useState<boolean>(true);
   const [showClubModal, setShowClubModal] = useState<boolean>(false);
+  const [clubModalTab, setClubModalTab] = useState<"profile" | "bookings">("profile");
   const [memberId, setMemberId] = useState<string>("MEM-8492");
   const [memberName, setMemberName] = useState<string>("Pedro Pereira");
   const [memberCityOrigin, setMemberCityOrigin] = useState<string>("São Paulo (SP)");
@@ -3635,220 +3636,279 @@ export default function HospedeClubApp() {
         </nav>
       )}
 
-      {/* MODAL DE CADASTRO COMPLETO DO CLIENTE NO BACKEND (HÓSPEDE CLUB) */}
+      {/* MODAL DE CONTA DO MEMBRO & MINHAS RESERVAS (HÓSPEDE CLUB) */}
       {showClubModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#182026]/45 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="max-w-lg w-full bg-white text-[#182026] border border-[#DFD5C5] rounded-2xl p-6 sm:p-8 shadow-2xl my-auto">
-            <span className="text-[10px] uppercase tracking-[0.2em] text-[#9A6D28] font-medium block mb-1">
-              {loggedCustomer ? "Minha conta" : "Cadastro Oficial de Membro"}
-            </span>
-            <h3 className="font-editorial text-3xl font-normal text-[#182026]">
-              Hóspede Club
-            </h3>
-            <p className="mt-1.5 text-xs text-[#0F5257]">Sua conta de membro é gratuita, sem mensalidade.</p>
-            {loggedCustomer ? <CustomerBookings key={loggedCustomer.id} /> : <p className="text-xs text-[#5C646B] mt-1.5 leading-relaxed">
-              Cadastre seus dados e preferências de viagem para receber tarifas e campanhas de membro.
-            </p>}
-
-            {/* Formulário de Cadastro do Cliente (Salvo no Backend /api/customers) */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleSaveMemberClubProfile("Cadastro Clube");
-              }}
-              className="space-y-3.5 my-5"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#182026]/50 backdrop-blur-sm p-3 sm:p-5"
+          onClick={(e) => { if (e.target === e.currentTarget) setShowClubModal(false); }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Minha conta Hóspede Club"
+            className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#DFD5C5] bg-white text-[#182026] shadow-2xl"
+          >
+            {/* Cabeçalho fixo */}
+            <div className="shrink-0 border-b border-[#EAE3D5] px-5 pt-5 pb-3 sm:px-7">
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
-                    Nome Completo
-                  </label>
-                  <input
-                    type="text"
-                    value={guestFullName}
-                    onChange={(e) => setGuestFullName(e.target.value)}
-                    placeholder="Seu nome completo"
-                    className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs text-[#182026]"
-                    required
-                  />
+                  <span className="text-[10px] uppercase tracking-[0.2em] text-[#9A6D28] font-medium block mb-0.5">
+                    {loggedCustomer ? "Minha conta" : "Cadastro Oficial de Membro"}
+                  </span>
+                  <h3 className="font-editorial text-2xl sm:text-3xl font-normal text-[#182026]">
+                    Hóspede Club
+                  </h3>
+                  <p className="mt-1 text-xs text-[#0F5257]">
+                    Sua conta de membro é gratuita, sem mensalidade.
+                  </p>
                 </div>
-                <div>
-                  <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
-                    WhatsApp (Com DDD)
-                  </label>
-                  <input
-                    type="text"
-                    value={guestWhatsapp}
-                    onChange={(e) => setGuestWhatsapp(e.target.value)}
-                    placeholder="+55 (11) 99999-0000"
-                    className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs text-[#182026]"
-                    required
-                  />
-                </div>
+                <button
+                  type="button"
+                  aria-label="Fechar janela da conta"
+                  onClick={() => setShowClubModal(false)}
+                  className="rounded-full p-2 text-[#5C646B] hover:bg-[#FAF7F2] hover:text-[#182026] cursor-pointer"
+                >
+                  <X className="h-5 w-5" />
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
-                    E-mail Principal
-                  </label>
-                  <input
-                    type="email"
-                    value={guestEmail}
-                    onChange={(e) => setGuestEmail(e.target.value)}
-                    placeholder="voce@email.com.br"
-                    className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs text-[#182026]"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
-                    Cidade / Estado de Origem
-                  </label>
-                  <select
-                    value={memberCityOrigin}
-                    onChange={(e) => setMemberCityOrigin(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs text-[#182026]"
+              {/* Abas separadas: Dados do Membro vs Minhas Reservas */}
+              {loggedCustomer && (
+                <div role="tablist" className="mt-4 flex gap-2 border-b border-[#EAE3D5] -mb-3">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={clubModalTab === "profile"}
+                    onClick={() => setClubModalTab("profile")}
+                    className={`border-b-2 px-3 pb-2.5 text-xs font-semibold uppercase tracking-wider transition cursor-pointer ${
+                      clubModalTab === "profile"
+                        ? "border-[#B8863B] text-[#9A6D28]"
+                        : "border-transparent text-[#5C646B] hover:text-[#182026]"
+                    }`}
                   >
-                    <option value="São Paulo (SP)">São Paulo (SP)</option>
-                    <option value="Brasília (DF)">Brasília (DF)</option>
-                    <option value="Goiânia (GO)">Goiânia (GO)</option>
-                    <option value="Rio de Janeiro (RJ)">Rio de Janeiro (RJ)</option>
-                    <option value="Belo Horizonte (MG)">Belo Horizonte (MG)</option>
-                    <option value="Curitiba (PR)">Curitiba (PR)</option>
-                    <option value="Outra Capital">Outra Cidade / Estado</option>
-                  </select>
+                    Meus Dados
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={clubModalTab === "bookings"}
+                    onClick={() => setClubModalTab("bookings")}
+                    className={`border-b-2 px-3 pb-2.5 text-xs font-semibold uppercase tracking-wider transition cursor-pointer ${
+                      clubModalTab === "bookings"
+                        ? "border-[#B8863B] text-[#9A6D28]"
+                        : "border-transparent text-[#5C646B] hover:text-[#182026]"
+                    }`}
+                  >
+                    Minhas Reservas
+                  </button>
                 </div>
-              </div>
+              )}
+            </div>
 
-              <div>
-                <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
-                  Perfil de Viagem Preferido
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {(["Casal", "Família", "Villas & Grupos"] as const).map((prof) => (
-                    <button
-                      key={prof}
-                      type="button"
-                      onClick={() => setMemberTravelProfile(prof)}
-                      className={`py-2 px-2.5 rounded-xl text-xs border transition cursor-pointer ${
-                        memberTravelProfile === prof
-                          ? "bg-[#182026] text-white border-[#182026] font-medium"
-                          : "bg-[#FAF7F2] text-[#5C646B] border-[#E2D9C8]"
-                      }`}
-                    >
-                      {prof}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
-                  Destinos de Interesse para Campanhas de Membro
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {DESTINATION_CITIES.map((city) => {
-                    const selected = memberPreferredDestinations.includes(
-                      city.shortName
-                    );
-                    return (
+            {/* Corpo com rolagem interna controlada */}
+            <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-7">
+              {loggedCustomer && clubModalTab === "bookings" ? (
+                <CustomerBookings key={loggedCustomer.id} />
+              ) : (
+                <>
+                  {loggedCustomer ? (
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#EAE3D5] bg-[#FAF7F2] px-4 py-3 text-xs">
+                      <div>
+                        <p className="font-semibold text-[#182026]">{loggedCustomer.fullName}</p>
+                        <p className="text-[#5C646B]">{loggedCustomer.email} · Código {loggedCustomer.id}</p>
+                      </div>
                       <button
-                        key={city.id}
                         type="button"
-                        onClick={() =>
-                          setMemberPreferredDestinations((prev) =>
-                            prev.includes(city.shortName)
-                              ? prev.filter((d) => d !== city.shortName)
-                              : [...prev, city.shortName]
-                          )
-                        }
-                        className={`px-2.5 py-1 rounded-full text-[11px] border transition cursor-pointer ${
-                          selected
-                            ? "bg-[#0F5257] text-white border-[#0F5257]"
-                            : "bg-[#FAF7F2] text-[#5C646B] border-[#E2D9C8]"
-                        }`}
+                        onClick={() => setClubModalTab("bookings")}
+                        className="rounded-lg bg-[#0F5257] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#146B72] cursor-pointer"
                       >
-                        {city.shortName}
+                        Ver minhas reservas
                       </button>
-                    );
-                  })}
-                </div>
-              </div>
+                    </div>
+                  ) : (
+                    <p className="mb-4 text-xs text-[#5C646B] leading-relaxed">
+                      Cadastre seus dados e preferências de viagem para receber tarifas e campanhas de membro.
+                    </p>
+                  )}
 
-              <label className="flex items-start gap-2 p-2.5 rounded-xl bg-[#FAF7F2] border border-[#EAE3D5] text-xs text-[#465058] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={memberMarketingOptIn}
-                  onChange={(e) => setMemberMarketingOptIn(e.target.checked)}
-                  className="mt-0.5 accent-[#0F5257]"
-                />
-                <span>
-                  Autorizo receber alertas de tarifas secretas e campanhas exclusivas de membro no WhatsApp e E-mail (LGPD).
-                </span>
-              </label>
+                  {/* Formulário de Cadastro do Cliente (Salvo no Backend /api/customers) */}
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleSaveMemberClubProfile("Cadastro Clube");
+                    }}
+                    className="space-y-3.5 mb-5"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
+                          Nome Completo
+                        </label>
+                        <input
+                          type="text"
+                          value={guestFullName}
+                          onChange={(e) => setGuestFullName(e.target.value)}
+                          placeholder="Seu nome completo"
+                          className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs text-[#182026]"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
+                          WhatsApp / Telefone
+                        </label>
+                        <input
+                          type="text"
+                          value={guestWhatsapp}
+                          onChange={(e) => setGuestWhatsapp(e.target.value)}
+                          placeholder="+55 (11) 99999-0000"
+                          className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs text-[#182026]"
+                          required
+                        />
+                      </div>
+                    </div>
 
-              <button
-                type="submit"
-                className="w-full py-3 px-4 rounded-xl bg-[#0F5257] hover:bg-[#146B72] text-white font-medium text-xs uppercase tracking-wider cursor-pointer shadow-sm"
-              >
-                Salvar Meu Cadastro & Desbloquear Tarifas
-              </button>
-            </form>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
+                          E-mail Principal
+                        </label>
+                        <input
+                          type="email"
+                          value={guestEmail}
+                          onChange={(e) => setGuestEmail(e.target.value)}
+                          placeholder="voce@email.com.br"
+                          className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs text-[#182026]"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
+                          Cidade / Estado de Origem
+                        </label>
+                        <select
+                          value={memberCityOrigin}
+                          onChange={(e) => setMemberCityOrigin(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-xs text-[#182026]"
+                        >
+                          <option value="São Paulo (SP)">São Paulo (SP)</option>
+                          <option value="Brasília (DF)">Brasília (DF)</option>
+                          <option value="Goiânia (GO)">Goiânia (GO)</option>
+                          <option value="Rio de Janeiro (RJ)">Rio de Janeiro (RJ)</option>
+                          <option value="Belo Horizonte (MG)">Belo Horizonte (MG)</option>
+                          <option value="Curitiba (PR)">Curitiba (PR)</option>
+                          <option value="Outra Capital">Outra Cidade / Estado</option>
+                        </select>
+                      </div>
+                    </div>
 
-            {/* Login Social Rápido */}
-            <div className="grid grid-cols-3 gap-2 mb-4">
-              <button
-                type="button"
-                onClick={() => handleSaveMemberClubProfile("Apple")}
-                className="py-2 px-3 rounded-xl bg-[#182026] text-white font-medium text-[11px] cursor-pointer"
-              >
-                 Apple ID
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSaveMemberClubProfile("Google")}
-                className="py-2 px-3 rounded-xl bg-[#B8863B] text-white font-medium text-[11px] cursor-pointer"
-              >
-                Google
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSaveMemberClubProfile("WhatsApp VIP")}
-                className="py-2 px-3 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] text-[#182026] text-[11px] cursor-pointer"
-              >
-                WhatsApp
-              </button>
+                    <div>
+                      <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
+                        Perfil de Viagem Preferido
+                      </label>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(["Casal", "Família", "Villas & Grupos"] as const).map((prof) => (
+                          <button
+                            key={prof}
+                            type="button"
+                            onClick={() => setMemberTravelProfile(prof)}
+                            className={`py-2 px-2.5 rounded-xl text-xs border transition cursor-pointer ${
+                              memberTravelProfile === prof
+                                ? "bg-[#182026] text-white border-[#182026] font-medium"
+                                : "bg-[#FAF7F2] text-[#5C646B] border-[#E2D9C8]"
+                            }`}
+                          >
+                            {prof}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
+                        Destinos de Interesse para Campanhas de Membro
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {DESTINATION_CITIES.map((city) => {
+                          const selected = memberPreferredDestinations.includes(
+                            city.shortName
+                          );
+                          return (
+                            <button
+                              key={city.id}
+                              type="button"
+                              onClick={() =>
+                                setMemberPreferredDestinations((prev) =>
+                                  prev.includes(city.shortName)
+                                    ? prev.filter((d) => d !== city.shortName)
+                                    : [...prev, city.shortName]
+                                )
+                              }
+                              className={`px-2.5 py-1 rounded-full text-[11px] border transition cursor-pointer ${
+                                selected
+                                  ? "bg-[#0F5257] text-white border-[#0F5257]"
+                                  : "bg-[#FAF7F2] text-[#5C646B] border-[#E2D9C8]"
+                              }`}
+                            >
+                              {city.shortName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <label className="flex items-start gap-2 p-2.5 rounded-xl bg-[#FAF7F2] border border-[#EAE3D5] text-xs text-[#465058] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={memberMarketingOptIn}
+                        onChange={(e) => setMemberMarketingOptIn(e.target.checked)}
+                        className="mt-0.5 accent-[#0F5257]"
+                      />
+                      <span>
+                        Autorizo receber alertas de tarifas secretas e campanhas exclusivas de membro no WhatsApp e E-mail (LGPD).
+                      </span>
+                    </label>
+
+                    <button
+                      type="submit"
+                      className="w-full py-3 px-4 rounded-xl bg-[#0F5257] hover:bg-[#146B72] text-white font-medium text-xs uppercase tracking-wider cursor-pointer shadow-sm"
+                    >
+                      Salvar Meu Cadastro & Preferências
+                    </button>
+                  </form>
+
+                  {clubSavedNotice && (
+                    <p className="text-xs text-[#0F5257] font-medium mb-3">
+                      {clubSavedNotice}
+                    </p>
+                  )}
+
+                  <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#EAE3D5] flex items-center justify-between text-xs">
+                    <span className="text-[#5C646B]">Privacidade & LGPD</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsClubMember(false);
+                        setFavoriteIds([]);
+                        syncCustomerActivityToBackend("DELETE_ACCOUNT", {});
+                        setAccountDeletedNotice("Cadastro e dados removidos do servidor.");
+                      }}
+                      className="inline-flex items-center gap-1 text-[#B83B2B] hover:underline cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Excluir Conta</span>
+                    </button>
+                  </div>
+
+                  {accountDeletedNotice && (
+                    <p className="text-xs text-[#9A6D28] mt-3">{accountDeletedNotice}</p>
+                  )}
+                </>
+              )}
             </div>
 
-            {clubSavedNotice && (
-              <p className="text-xs text-[#0F5257] font-medium mb-3">
-                {clubSavedNotice}
-              </p>
-            )}
-
-            <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#EAE3D5] mb-4 flex items-center justify-between text-xs">
-              <span className="text-[#5C646B]">Privacidade & LGPD</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsClubMember(false);
-                  setFavoriteIds([]);
-                  syncCustomerActivityToBackend("DELETE_ACCOUNT", {});
-                  setAccountDeletedNotice("Cadastro e dados removidos do servidor.");
-                }}
-                className="inline-flex items-center gap-1 text-[#B83B2B] hover:underline cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Excluir Conta</span>
-              </button>
-            </div>
-
-            {accountDeletedNotice && (
-              <p className="text-xs text-[#9A6D28] mb-3">{accountDeletedNotice}</p>
-            )}
-
-            <div className="flex items-center justify-between pt-3 border-t border-[#EAE3D5] text-xs">
+            {/* Rodapé fixo */}
+            <div className="shrink-0 flex items-center justify-between border-t border-[#EAE3D5] bg-[#FAF7F2]/60 px-5 py-3 text-xs sm:px-7">
               <button
                 type="button"
                 onClick={() => {
@@ -3862,7 +3922,7 @@ export default function HospedeClubApp() {
               <button
                 type="button"
                 onClick={() => setShowClubModal(false)}
-                className="text-[#9A6D28] font-medium cursor-pointer"
+                className="rounded-lg bg-[#182026] px-4 py-1.5 font-medium text-white hover:bg-[#2C363F] cursor-pointer"
               >
                 Fechar
               </button>
