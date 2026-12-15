@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Lock, ArrowLeft, ShieldCheck, RefreshCw, KeyRound, AlertCircle } from "lucide-react";
 import { CURATED_HOTELS, CuratedHotel } from "@/data/vellutoCatalog";
 import { AdminOmnibeesPanel } from "@/components/AdminOmnibeesPanel";
+import { AdminSitePopupPanel } from "@/components/AdminSitePopupPanel";
 import { ExtranetModal } from "@/components/ExtranetModal";
 import { CouncilGovernanceModal } from "@/components/CouncilGovernanceModal";
 import { PricingSimulatorDrawer } from "@/components/PricingSimulatorDrawer";
@@ -16,6 +17,7 @@ export default function PrivadoPage() {
   const [loginError, setLoginError] = useState<string | null>(null);
 
   const [hotelsCatalog, setHotelsCatalog] = useState<CuratedHotel[]>(CURATED_HOTELS);
+  const [adminTab, setAdminTab] = useState<"popup" | "hotelaria">("popup");
   const [isExtranetModalOpen, setIsExtranetModalOpen] = useState<boolean>(false);
   const [isCouncilModalOpen, setIsCouncilModalOpen] = useState<boolean>(false);
   const [isPricingDrawerOpen, setIsPricingDrawerOpen] = useState<boolean>(false);
@@ -198,16 +200,45 @@ export default function PrivadoPage() {
         </button>
       </div>
 
-      <AdminOmnibeesPanel
-        hotels={hotelsCatalog}
-        onUpdateHotel={handleUpdateHotel}
-        onAddHotel={handleAddHotel}
-        onOpenHotelPreview={() => {}}
-        onOpenExtranetModal={() => setIsExtranetModalOpen(true)}
-        onOpenPricingSimulator={() => setIsPricingDrawerOpen(true)}
-        onOpenGovernanceModal={() => setIsCouncilModalOpen(true)}
-        onExitAdmin={() => setIsAuthenticated(false)}
-      />
+      <div className="bg-white border-b border-[#E5DEC9] px-4 sm:px-8 py-2.5 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setAdminTab("popup")}
+          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            adminTab === "popup"
+              ? "bg-[#182026] text-white"
+              : "text-[#6B5B45] hover:bg-[#FAF7F2]"
+          }`}
+        >
+          Pop-up do Site
+        </button>
+        <button
+          type="button"
+          onClick={() => setAdminTab("hotelaria")}
+          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            adminTab === "hotelaria"
+              ? "bg-[#182026] text-white"
+              : "text-[#6B5B45] hover:bg-[#FAF7F2]"
+          }`}
+        >
+          Gestão &amp; Extranet
+        </button>
+      </div>
+
+      {adminTab === "popup" ? (
+        <AdminSitePopupPanel />
+      ) : (
+        <AdminOmnibeesPanel
+          hotels={hotelsCatalog}
+          onUpdateHotel={handleUpdateHotel}
+          onAddHotel={handleAddHotel}
+          onOpenHotelPreview={() => {}}
+          onOpenExtranetModal={() => setIsExtranetModalOpen(true)}
+          onOpenPricingSimulator={() => setIsPricingDrawerOpen(true)}
+          onOpenGovernanceModal={() => setIsCouncilModalOpen(true)}
+          onExitAdmin={() => setIsAuthenticated(false)}
+        />
+      )}
 
       <PricingSimulatorDrawer
         isOpen={isPricingDrawerOpen}

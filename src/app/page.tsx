@@ -33,6 +33,7 @@ import { CustomerAuthModal, LoggedCustomer } from "@/components/CustomerAuthModa
 import { CustomerBookings } from "@/components/CustomerBookings";
 import { LegalTermsModal, LegalModalTab } from "@/components/LegalTermsModal";
 import { BlackFridayModal } from "@/components/BlackFridayModal";
+import { SitePopupModal } from "@/components/SitePopupModal";
 import Link from "next/link";
 import {
   Sparkles,
@@ -417,25 +418,63 @@ export default function HospedeClubApp() {
   const [isCouncilModalOpen, setIsCouncilModalOpen] = useState<boolean>(false);
   const [isExtranetModalOpen, setIsExtranetModalOpen] = useState<boolean>(false);
   const [isBlackFridayModalOpen, setIsBlackFridayModalOpen] = useState<boolean>(false);
+  const [sitePopupData, setSitePopupData] = useState<{
+    mode: "custom_html" | "black_friday";
+    title: string;
+    autoCloseSeconds: number;
+    htmlContent: string;
+    updatedAt: string;
+  } | null>(null);
+  const [isCustomPopupOpen, setIsCustomPopupOpen] = useState<boolean>(false);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const dismissed = sessionStorage.getItem("hospede_bf_dismissed");
-      if (!dismissed) {
-        const timer = setTimeout(() => {
-          setIsBlackFridayModalOpen(true);
+    let active = true;
+    async function loadSitePopup() {
+      try {
+        const res = await fetch("/api/site-popup", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!active || !data?.active || !data?.popup) return;
+
+        const dismissKey = `hospede_popup_dismissed_${data.popup.updatedAt || "default"}`;
+        if (typeof window !== "undefined" && sessionStorage.getItem(dismissKey)) {
+          return;
+        }
+
+        setSitePopupData(data.popup);
+        setTimeout(() => {
+          if (!active) return;
+          if (data.popup.mode === "black_friday") {
+            setIsBlackFridayModalOpen(true);
+          } else if (data.popup.mode === "custom_html") {
+            setIsCustomPopupOpen(true);
+          }
         }, 500);
-        return () => clearTimeout(timer);
+      } catch {
+        // ignore popup load failure
       }
     }
+    loadSitePopup();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleCloseBlackFriday = useCallback(() => {
     setIsBlackFridayModalOpen(false);
     if (typeof window !== "undefined") {
-      sessionStorage.setItem("hospede_bf_dismissed", "true");
+      const dismissKey = `hospede_popup_dismissed_${sitePopupData?.updatedAt || "default"}`;
+      sessionStorage.setItem(dismissKey, "true");
     }
-  }, []);
+  }, [sitePopupData?.updatedAt]);
+
+  const handleCloseCustomPopup = useCallback(() => {
+    setIsCustomPopupOpen(false);
+    if (typeof window !== "undefined") {
+      const dismissKey = `hospede_popup_dismissed_${sitePopupData?.updatedAt || "default"}`;
+      sessionStorage.setItem(dismissKey, "true");
+    }
+  }, [sitePopupData?.updatedAt]);
 
   const [pushNotificationBanner, setPushNotificationBanner] = useState<string | null>(null);
   const [countdownTick, setCountdownTick] = useState<number>(0);
@@ -4014,11 +4053,18 @@ export default function HospedeClubApp() {
         cancellationText={selectedCancelPolicyText}
       />
 
-      {/* POP-UP BLACK FRIDAY PRIVÉE HÓSPEDE CLUB (10s com timer e ofertas reais) */}
+      {/* POP-UP SAZONAL / CAMPANHA CONFIGURADA NO ADMIN */}
       <BlackFridayModal
         isOpen={isBlackFridayModalOpen}
         onClose={handleCloseBlackFriday}
         onSelectDestination={handleSelectBlackFridayDeal}
+      />
+      <SitePopupModal
+        isOpen={isCustomPopupOpen}
+        title={sitePopupData?.title}
+        htmlContent={sitePopupData?.htmlContent || ""}
+        autoCloseSeconds={sitePopupData?.autoCloseSeconds || 0}
+        onClose={handleCloseCustomPopup}
       />
     </div>
   );
