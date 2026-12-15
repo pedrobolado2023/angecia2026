@@ -74,6 +74,12 @@ export function SitePopupModal({
 
         <div
           className="px-6 pb-6 pt-1"
+          onClick={(e) => {
+            const target = e.target as HTMLElement | null;
+            if (target?.closest("a, button")) {
+              onClose();
+            }
+          }}
           dangerouslySetInnerHTML={{ __html: htmlContent }}
         />
       </div>
