@@ -29,6 +29,12 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     overflow-x: hidden;
+    max-width: 100%;
+  }
+
+  input[type="date"] {
+    max-width: 100%;
+    min-width: 0;
   }
 
   /* Daylight Editorial Headings: Light, refined & luminous */

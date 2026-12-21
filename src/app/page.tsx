@@ -1899,7 +1899,7 @@ export default function HospedeClubApp() {
 
                     {/* POPOVER SELETOR DE ADULTOS, CRIANÇAS E INFANTIL */}
                     {isGuestsSelectorOpen && (
-                      <div className="absolute right-0 sm:left-0 sm:right-auto w-[290px] sm:w-[320px] top-full mt-2 z-50 bg-white border border-[#D5C7B2] rounded-2xl shadow-[0_20px_50px_rgba(24,32,38,0.18)] p-4 space-y-3.5">
+                      <div className="absolute right-0 sm:left-0 sm:right-auto w-[min(290px,calc(100vw-2rem))] sm:w-[320px] top-full mt-2 z-50 bg-white border border-[#D5C7B2] rounded-2xl shadow-[0_20px_50px_rgba(24,32,38,0.18)] p-4 space-y-3.5">
                         <div className="pb-2 border-b border-[#F0EAE0] flex items-center justify-between">
                           <span className="text-[10px] uppercase tracking-[0.16em] text-[#9A6D28] font-semibold">
                             Composição dos Hóspedes
@@ -2619,7 +2619,7 @@ export default function HospedeClubApp() {
 
                   {/* Popover de Hóspedes no Hotel */}
                   {isHotelGuestsOpen && (
-                    <div className="absolute right-0 w-[290px] top-full mt-2 z-50 bg-white border border-[#D5C7B2] rounded-2xl shadow-xl p-4 space-y-3.5">
+                    <div className="absolute right-0 w-[min(290px,calc(100vw-2rem))] top-full mt-2 z-50 bg-white border border-[#D5C7B2] rounded-2xl shadow-xl p-4 space-y-3.5">
                       <div className="pb-2 border-b border-[#F0EAE0] flex items-center justify-between">
                         <span className="text-[10px] uppercase tracking-[0.16em] text-[#9A6D28] font-semibold">
                           Composição dos Hóspedes
