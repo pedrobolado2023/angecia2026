@@ -216,7 +216,7 @@ export default function HospedeClubApp() {
   const hotelbedsRequest = useRef<AbortController | null>(null);
   const activeHotelbedsDestination = useRef("RIO,BZI,ADR");
 
-  const [favoriteIds, setFavoriteIds] = useState<string[]>(["velluto-palace-sao-conrado"]);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [showFavoritesOnly, setShowFavoritesOnly] = useState<boolean>(false);
 
   const [isClubMember, setIsClubMember] = useState<boolean>(true);
@@ -407,9 +407,9 @@ export default function HospedeClubApp() {
   const [mpPixCopied, setMpPixCopied] = useState<boolean>(false);
   const [postgresSavedStatus, setPostgresSavedStatus] = useState<boolean | null>(null);
 
-  const [guestFullName, setGuestFullName] = useState<string>("Pedro Pereira");
-  const [guestEmail, setGuestEmail] = useState<string>("membro@hospedeclub.com.br");
-  const [guestWhatsapp, setGuestWhatsapp] = useState<string>("+55 (11) 99812-4400");
+  const [guestFullName, setGuestFullName] = useState<string>("");
+  const [guestEmail, setGuestEmail] = useState<string>("");
+  const [guestWhatsapp, setGuestWhatsapp] = useState<string>("");
   const [bookingConfirmedVoucher, setBookingConfirmedVoucher] = useState<string | null>(null);
   const [bookingSupplierRemarks, setBookingSupplierRemarks] = useState<string | null>(null);
   const [webhookStatusText, setWebhookStatusText] = useState<string | null>(null);
@@ -1642,16 +1642,18 @@ export default function HospedeClubApp() {
             >
               Início
             </button>
-            <button
-              onClick={() => setActiveScreen("checkout")}
-              className={`py-1 transition cursor-pointer border-b-2 ${
-                activeScreen === "checkout"
-                  ? "text-[#9A6D28] border-[#B8863B] font-medium"
-                  : "text-[#5C646B] border-transparent hover:text-[#182026]"
-              }`}
-            >
-              Reserva
-            </button>
+            {loggedCustomer && (
+              <button
+                onClick={() => setActiveScreen("checkout")}
+                className={`py-1 transition cursor-pointer border-b-2 ${
+                  activeScreen === "checkout"
+                    ? "text-[#9A6D28] border-[#B8863B] font-medium"
+                    : "text-[#5C646B] border-transparent hover:text-[#182026]"
+                }`}
+              >
+                Reserva
+              </button>
+            )}
           </nav>
 
           {/* Ações Direita: Favoritos + Hóspede Club */}
@@ -1734,19 +1736,21 @@ export default function HospedeClubApp() {
               >
                 Início
               </button>
-              <button
-                onClick={() => {
-                  setActiveScreen("checkout");
-                  setMobileMenuOpen(false);
-                }}
-                className={`p-3 rounded-xl text-left border ${
-                  activeScreen === "checkout"
-                    ? "bg-[#B8863B] text-white border-[#B8863B] font-medium"
-                    : "bg-[#FAF7F2] text-[#182026] border-[#E5DEC9]"
-                }`}
-              >
-                Reserva
-              </button>
+              {loggedCustomer && (
+                <button
+                  onClick={() => {
+                    setActiveScreen("checkout");
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`p-3 rounded-xl text-left border ${
+                    activeScreen === "checkout"
+                      ? "bg-[#B8863B] text-white border-[#B8863B] font-medium"
+                      : "bg-[#FAF7F2] text-[#182026] border-[#E5DEC9]"
+                  }`}
+                >
+                  Reserva
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -1835,10 +1839,10 @@ export default function HospedeClubApp() {
                         {nightsCount} {nightsCount === 1 ? "diária" : "diárias"}
                       </span>
                     </div>
-                    <div className="grid grid-cols-2 gap-2">
-                      <div>
+                    <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2">
+                      <div className="min-w-0">
                         <div className="text-[9px] uppercase tracking-wider text-[#5C646B] mb-0.5 flex items-center gap-1 font-medium">
-                          <Calendar className="w-3 h-3 text-[#B8863B]" />
+                          <Calendar className="w-3 h-3 text-[#B8863B] shrink-0" />
                           <span>Entrada</span>
                         </div>
                         <input
@@ -1846,12 +1850,12 @@ export default function HospedeClubApp() {
                           value={checkInDate}
                           min={getTodayString()}
                           onChange={(e) => handleCheckInChange(e.target.value)}
-                          className="bg-[#FAF7F2] text-[#182026] text-xs px-2.5 py-2 rounded-xl border border-[#E2D9C8] focus:outline-none focus:border-[#B8863B] w-full cursor-pointer font-medium"
+                          className="bg-[#FAF7F2] text-[#182026] text-xs px-2.5 py-2 rounded-xl border border-[#E2D9C8] focus:outline-none focus:border-[#B8863B] w-full min-w-0 max-w-full cursor-pointer font-medium"
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <div className="text-[9px] uppercase tracking-wider text-[#5C646B] mb-0.5 flex items-center gap-1 font-medium">
-                          <Calendar className="w-3 h-3 text-[#B8863B]" />
+                          <Calendar className="w-3 h-3 text-[#B8863B] shrink-0" />
                           <span>Saída</span>
                         </div>
                         <input
@@ -1859,7 +1863,7 @@ export default function HospedeClubApp() {
                           value={checkOutDate}
                           min={addDaysToString(checkInDate, 1)}
                           onChange={(e) => handleCheckOutChange(e.target.value)}
-                          className="bg-[#FAF7F2] text-[#182026] text-xs px-2.5 py-2 rounded-xl border border-[#E2D9C8] focus:outline-none focus:border-[#B8863B] w-full cursor-pointer font-medium"
+                          className="bg-[#FAF7F2] text-[#182026] text-xs px-2.5 py-2 rounded-xl border border-[#E2D9C8] focus:outline-none focus:border-[#B8863B] w-full min-w-0 max-w-full cursor-pointer font-medium"
                         />
                       </div>
                     </div>
@@ -3607,7 +3611,7 @@ export default function HospedeClubApp() {
       {/* BARRA INFERIOR MOBILE CLARA & OTIMIZADA PARA RESERVAS (Oculta no checkout para foco total na compra) */}
       {activeScreen !== "checkout" && (
         <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-lg border-t border-[#E5DEC9] px-3 py-1.5 shadow-[0_-4px_20px_rgba(0,0,0,0.06)] pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
-          <div className="grid grid-cols-4 gap-2 max-w-md mx-auto">
+          <div className={`grid ${loggedCustomer ? "grid-cols-4" : "grid-cols-3"} gap-2 max-w-md mx-auto`}>
             {/* Início */}
             <button
               onClick={() => {
@@ -3663,14 +3667,16 @@ export default function HospedeClubApp() {
               </span>
             </button>
 
-            {/* Reserva */}
-            <button
-              onClick={() => setActiveScreen("checkout")}
-              className="flex flex-col items-center justify-center py-1 text-[10px] text-[#5C646B] hover:text-[#9A6D28] cursor-pointer touch-manipulation transition"
-            >
-              <ShieldCheck className="w-4 h-4 mb-0.5 text-[#0F5257]" />
-              <span>Reserva</span>
-            </button>
+            {/* Reserva (apenas para usuário logado) */}
+            {loggedCustomer && (
+              <button
+                onClick={() => setActiveScreen("checkout")}
+                className="flex flex-col items-center justify-center py-1 text-[10px] text-[#5C646B] hover:text-[#9A6D28] cursor-pointer touch-manipulation transition"
+              >
+                <ShieldCheck className="w-4 h-4 mb-0.5 text-[#0F5257]" />
+                <span>Reserva</span>
+              </button>
+            )}
           </div>
         </nav>
       )}
