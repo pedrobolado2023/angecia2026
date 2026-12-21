@@ -1839,8 +1839,8 @@ export default function HospedeClubApp() {
                         {nightsCount} {nightsCount === 1 ? "diária" : "diárias"}
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2">
-                      <div className="min-w-0">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="min-w-0 overflow-hidden">
                         <div className="text-[9px] uppercase tracking-wider text-[#5C646B] mb-0.5 flex items-center gap-1 font-medium">
                           <Calendar className="w-3 h-3 text-[#B8863B] shrink-0" />
                           <span>Entrada</span>
