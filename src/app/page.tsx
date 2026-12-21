@@ -1853,7 +1853,7 @@ export default function HospedeClubApp() {
                           className="bg-[#FAF7F2] text-[#182026] text-xs px-2.5 py-2 rounded-xl border border-[#E2D9C8] focus:outline-none focus:border-[#B8863B] w-full min-w-0 max-w-full cursor-pointer font-medium"
                         />
                       </div>
-                      <div className="min-w-0">
+                      <div className="min-w-0 overflow-hidden">
                         <div className="text-[9px] uppercase tracking-wider text-[#5C646B] mb-0.5 flex items-center gap-1 font-medium">
                           <Calendar className="w-3 h-3 text-[#B8863B] shrink-0" />
                           <span>Saída</span>
