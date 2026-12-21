@@ -1552,7 +1552,7 @@ export default function HospedeClubApp() {
                   setShowClubModal(true);
                 }
               }}
-              className="inline-flex items-center gap-1.5 text-[#0F5257] hover:text-[#9A6D28] font-semibold transition cursor-pointer group"
+              className="inline-flex items-center gap-1.5 text-[#0F5257] hover:text-[#7A541C] font-semibold transition cursor-pointer group"
               title="Faça parte do Hóspede Club"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#B8863B] group-hover:scale-110 transition-transform" />
@@ -1566,12 +1566,12 @@ export default function HospedeClubApp() {
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowClubModal(true)}
-                  className="text-[#9A6D28] hover:text-[#7A551E] font-medium cursor-pointer flex items-center gap-1.5"
+                  className="text-[#7A541C] hover:text-[#7A551E] font-medium cursor-pointer flex items-center gap-1.5"
                 >
                   <Users className="w-3.5 h-3.5 text-[#B8863B]" />
                   <span>
                     Olá, {loggedCustomer.fullName.split(" ")[0]}
-                    <span className="ml-1 rounded-full bg-[#B8863B]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#9A6D28]">Membro</span>
+                    <span className="ml-1 rounded-full bg-[#B8863B]/15 px-1.5 py-0.5 text-[10px] font-bold text-[#7A541C]">Membro</span>
                   </span>
                 </button>
                 <button
@@ -1588,7 +1588,7 @@ export default function HospedeClubApp() {
                   setAuthModalInitialMode("register");
                   setIsAuthModalOpen(true);
                 }}
-                className="text-[#9A6D28] hover:text-[#7A551E] font-medium cursor-pointer flex items-center gap-1"
+                className="text-[#7A541C] hover:text-[#7A551E] font-medium cursor-pointer flex items-center gap-1"
               >
                 <Sparkles className="w-3 h-3 text-[#B8863B]" />
                 <span>Cadastrar Membro — Grátis</span>
@@ -1621,7 +1621,7 @@ export default function HospedeClubApp() {
               <span className="font-editorial text-lg sm:text-2xl tracking-[0.16em] sm:tracking-[0.22em] text-[#182026] font-normal block leading-none truncate">
                 HÓSPEDE CLUB
               </span>
-              <span className="text-[8px] sm:text-[9px] uppercase tracking-[0.16em] sm:tracking-[0.22em] text-[#9A6D28] block mt-0.5 sm:mt-1 truncate">
+              <span className="text-[8px] sm:text-[9px] uppercase tracking-[0.16em] sm:tracking-[0.22em] text-[#7A541C] block mt-0.5 sm:mt-1 truncate">
                 Hospedagens com Desconto
               </span>
             </div>
@@ -1636,7 +1636,7 @@ export default function HospedeClubApp() {
               }}
               className={`py-1 transition cursor-pointer border-b-2 ${
                 activeScreen === "home" && !showFavoritesOnly
-                  ? "text-[#9A6D28] border-[#B8863B] font-medium"
+                  ? "text-[#7A541C] border-[#B8863B] font-medium"
                   : "text-[#5C646B] border-transparent hover:text-[#182026]"
               }`}
             >
@@ -1647,7 +1647,7 @@ export default function HospedeClubApp() {
                 onClick={() => setActiveScreen("checkout")}
                 className={`py-1 transition cursor-pointer border-b-2 ${
                   activeScreen === "checkout"
-                    ? "text-[#9A6D28] border-[#B8863B] font-medium"
+                    ? "text-[#7A541C] border-[#B8863B] font-medium"
                     : "text-[#5C646B] border-transparent hover:text-[#182026]"
                 }`}
               >
@@ -1792,15 +1792,20 @@ export default function HospedeClubApp() {
               <div className="mt-6 sm:mt-8 bg-white/95 backdrop-blur-xl border border-[#DED4C3] rounded-2xl p-3.5 sm:p-5 shadow-[0_20px_50px_rgba(24,32,38,0.12)]">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 sm:gap-4 items-center">
                   <div className="sm:col-span-2 lg:col-span-4 border-b sm:border-b-0 lg:border-r border-[#EAE3D5] pb-3 sm:pb-0 lg:pr-4">
-                    <label className="block text-[10px] uppercase tracking-[0.18em] text-[#9A6D28] font-medium mb-1.5">
+                    <label
+                      htmlFor="hero-destination-search"
+                      className="block text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-medium mb-1.5"
+                    >
                       Destino ou Propriedade
                     </label>
 
                     <div className="flex items-center gap-2 bg-[#FAF7F2] px-3.5 py-2.5 rounded-xl border border-[#E2D9C8] focus-within:border-[#B8863B] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#B8863B]/15 transition">
                       <Search className="w-4 h-4 text-[#B8863B] shrink-0" />
                       <input
+                        id="hero-destination-search"
                         ref={heroSearchInputRef}
                         type="text"
+                        aria-label="Destino ou Propriedade"
                         value={heroSearchText}
                         onChange={(e) => {
                           setHeroSearchText(e.target.value);
@@ -1812,7 +1817,7 @@ export default function HospedeClubApp() {
                           }
                         }}
                         placeholder="Para onde você quer viajar? (Ex: Rio, Gramado, Maceió...)"
-                        className="w-full bg-transparent text-[#182026] text-xs sm:text-sm font-medium placeholder:text-[#5C646B]/60 placeholder:font-normal focus:outline-none"
+                        className="w-full bg-transparent text-[#182026] text-xs sm:text-sm font-medium placeholder:text-[#5C646B] placeholder:font-normal focus:outline-none"
                       />
                       {heroSearchText && (
                         <button
@@ -1832,10 +1837,10 @@ export default function HospedeClubApp() {
 
                   <div className="sm:col-span-2 lg:col-span-4 border-b sm:border-b-0 lg:border-r border-[#EAE3D5] pb-3 sm:pb-0 lg:pr-4">
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-[10px] uppercase tracking-[0.18em] text-[#9A6D28] font-medium">
+                      <label className="block text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-medium">
                         Check-in & Check-out
                       </label>
-                      <span className="text-[10px] font-semibold text-[#9A6D28] bg-[#F4E8D1] px-2 py-0.5 rounded-full">
+                      <span className="text-[10px] font-semibold text-[#7A541C] bg-[#F4E8D1] px-2 py-0.5 rounded-full">
                         {nightsCount} {nightsCount === 1 ? "diária" : "diárias"}
                       </span>
                     </div>
@@ -1847,6 +1852,7 @@ export default function HospedeClubApp() {
                         </div>
                         <input
                           type="date"
+                          aria-label="Data de entrada (Check-in)"
                           value={checkInDate}
                           min={getTodayString()}
                           onChange={(e) => handleCheckInChange(e.target.value)}
@@ -1860,6 +1866,7 @@ export default function HospedeClubApp() {
                         </div>
                         <input
                           type="date"
+                          aria-label="Data de saída (Check-out)"
                           value={checkOutDate}
                           min={addDaysToString(checkInDate, 1)}
                           onChange={(e) => handleCheckOutChange(e.target.value)}
@@ -1873,7 +1880,7 @@ export default function HospedeClubApp() {
                     ref={guestsSelectorContainerRef}
                     className="relative sm:col-span-1 lg:col-span-2 pb-2 sm:pb-0"
                   >
-                    <label className="block text-[10px] uppercase tracking-[0.18em] text-[#9A6D28] font-medium mb-1.5">
+                    <label className="block text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-medium mb-1.5">
                       Hóspedes
                     </label>
 
@@ -1901,7 +1908,7 @@ export default function HospedeClubApp() {
                     {isGuestsSelectorOpen && (
                       <div className="absolute right-0 sm:left-0 sm:right-auto w-[min(290px,calc(100vw-2rem))] sm:w-[320px] top-full mt-2 z-50 bg-white border border-[#D5C7B2] rounded-2xl shadow-[0_20px_50px_rgba(24,32,38,0.18)] p-4 space-y-3.5">
                         <div className="pb-2 border-b border-[#F0EAE0] flex items-center justify-between">
-                          <span className="text-[10px] uppercase tracking-[0.16em] text-[#9A6D28] font-semibold">
+                          <span className="text-[10px] uppercase tracking-[0.16em] text-[#7A541C] font-semibold">
                             Composição dos Hóspedes
                           </span>
                           <span className="text-xs text-[#5C646B]">
@@ -2042,7 +2049,7 @@ export default function HospedeClubApp() {
                 {isHotelbedsLoading && (
                   <div className="mt-4 pt-3 border-t border-[#EAE3D5] flex items-center gap-2 text-xs">
                     <span className="w-2.5 h-2.5 rounded-full bg-[#B8863B] animate-ping shrink-0" />
-                    <span className="text-[#9A6D28] font-semibold animate-pulse">
+                    <span className="text-[#7A541C] font-semibold animate-pulse">
                       {SEARCH_LOADING_MESSAGE}
                     </span>
                   </div>
@@ -2055,7 +2062,7 @@ export default function HospedeClubApp() {
           <section id="hospede-catalog-section" className="max-w-7xl mx-auto px-3 sm:px-6 md:px-8 py-8 sm:py-12">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6 sm:mb-8">
               <div>
-                <span className="text-[11px] uppercase tracking-[0.2em] text-[#9A6D28] font-medium block mb-1">
+                <span className="text-[11px] uppercase tracking-[0.2em] text-[#7A541C] font-medium block mb-1">
                   Coleção Exclusiva
                 </span>
                 <h2 className="font-editorial text-2xl sm:text-4xl font-normal text-[#182026]">
@@ -2111,7 +2118,7 @@ export default function HospedeClubApp() {
 
                     <div className="p-4 sm:p-5 bg-white flex-1 flex flex-col justify-between">
                       <div>
-                        <span className="text-[10px] uppercase tracking-[0.18em] text-[#9A6D28] font-medium block">
+                        <span className="text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-medium block">
                           {city.stateCode} • {city.regionTag}
                         </span>
                         <h3 className="font-editorial text-xl sm:text-2xl font-normal text-[#182026] leading-snug mt-0.5">
@@ -2144,7 +2151,7 @@ export default function HospedeClubApp() {
               <div className="max-w-7xl mx-auto">
                 <div className="flex items-center justify-between gap-4 mb-8">
                   <div>
-                    <span className="text-[11px] uppercase tracking-[0.2em] text-[#9A6D28] font-medium block mb-1">
+                    <span className="text-[11px] uppercase tracking-[0.2em] text-[#7A541C] font-medium block mb-1">
                       Sua Lista Privada
                     </span>
                     <h2 className="font-editorial text-3xl sm:text-4xl font-normal text-[#182026]">
@@ -2200,7 +2207,7 @@ export default function HospedeClubApp() {
                             </div>
                           </div>
                           <div className="p-6 bg-white">
-                            <span className="text-[10px] uppercase tracking-[0.18em] text-[#9A6D28] font-medium block">
+                            <span className="text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-medium block">
                               {hotel.neighborhood} • {hotel.cityName}
                             </span>
                             <h3 className="font-editorial text-2xl font-normal text-[#182026] mt-0.5">
@@ -2245,7 +2252,7 @@ export default function HospedeClubApp() {
               <div className="max-w-7xl mx-auto">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
                   <div>
-                    <span className="text-[11px] uppercase tracking-[0.2em] text-[#9A6D28] font-medium block mb-1">
+                    <span className="text-[11px] uppercase tracking-[0.2em] text-[#7A541C] font-medium block mb-1">
                       Resultados da Pesquisa
                     </span>
                     <h1 className="font-editorial text-2xl sm:text-4xl font-normal text-[#182026]">
@@ -2262,7 +2269,7 @@ export default function HospedeClubApp() {
                   </div>
                 )}
 
-                {hotelbedsNotice && <p role="status" className="mb-4 text-sm text-[#9A6D28]">{hotelbedsNotice}</p>}
+                {hotelbedsNotice && <p role="status" className="mb-4 text-sm text-[#7A541C]">{hotelbedsNotice}</p>}
                 <div className={searchHotels.length > 0 ? "grid gap-6 lg:grid-cols-[235px_minmax(0,1fr)]" : ""}>
                   {searchHotels.length > 0 && (
                     <HotelResultFilters filters={hotelFilters} options={resultFilterOptions}
@@ -2371,7 +2378,7 @@ export default function HospedeClubApp() {
                               </div>
                             </div>
                             <div className="p-5">
-                              <span className="text-[10px] uppercase tracking-[0.18em] text-[#9A6D28] font-medium block">
+                              <span className="text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-medium block">
                                 {hotel.cityName}
                               </span>
                               <h3 className="font-editorial text-xl font-normal text-[#182026] mt-0.5 leading-snug">
@@ -2451,7 +2458,7 @@ export default function HospedeClubApp() {
 
       {activeScreen === "hotel" && (
         <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 md:px-8 py-6 sm:py-10 w-full pb-24 lg:pb-10">
-          <div className="flex flex-wrap gap-5 mb-5 text-xs font-medium text-[#9A6D28]">
+          <div className="flex flex-wrap gap-5 mb-5 text-xs font-medium text-[#7A541C]">
             <button type="button" onClick={() => {
               if (hotelOrigin.current === "results") window.history.back();
               else setActiveScreen(hotelOrigin.current);
@@ -2471,7 +2478,7 @@ export default function HospedeClubApp() {
 
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 sm:gap-4 mb-6">
             <div>
-              <span className="text-[11px] uppercase tracking-[0.2em] text-[#9A6D28] font-medium block mb-1">
+              <span className="text-[11px] uppercase tracking-[0.2em] text-[#7A541C] font-medium block mb-1">
                 {selectedHotel.neighborhood} • {selectedHotel.cityName} ({selectedHotel.stateCode})
               </span>
               <h1 className="font-editorial text-2xl sm:text-5xl font-normal text-[#182026]">
@@ -2492,7 +2499,7 @@ export default function HospedeClubApp() {
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-3 mb-3 border-b border-[#F0EAE0]">
               <div className="flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-[#B8863B]" />
-                <span className="text-xs uppercase tracking-[0.16em] text-[#9A6D28] font-semibold">
+                <span className="text-xs uppercase tracking-[0.16em] text-[#7A541C] font-semibold">
                   Período da Hospedagem & Destino
                 </span>
               </div>
@@ -2509,7 +2516,7 @@ export default function HospedeClubApp() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
               {/* 1. CAMPO DE BUSCA LIVRE DE DESTINO OU HOTEL */}
               <div className="sm:col-span-1 lg:col-span-4 border-b sm:border-b-0 lg:border-r border-[#EAE3D5] pb-2 sm:pb-0 lg:pr-3">
-                <label className="block text-[10px] uppercase tracking-[0.18em] text-[#9A6D28] font-medium mb-1 flex items-center gap-1">
+                <label className="block text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-medium mb-1 flex items-center gap-1">
                   <MapPin className="w-3 h-3 text-[#B8863B]" />
                   <span>Destino ou Hotel</span>
                 </label>
@@ -2555,7 +2562,7 @@ export default function HospedeClubApp() {
               <div className="sm:col-span-1 lg:col-span-5 border-b sm:border-b-0 lg:border-r border-[#EAE3D5] pb-2 sm:pb-0 lg:pr-3">
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10px] uppercase tracking-[0.16em] text-[#9A6D28] font-medium mb-1">
+                    <label className="block text-[10px] uppercase tracking-[0.16em] text-[#7A541C] font-medium mb-1">
                       Check-in (Entrada)
                     </label>
                     <input
@@ -2573,7 +2580,7 @@ export default function HospedeClubApp() {
                     />
                   </div>
                   <div>
-                    <label className="block text-[10px] uppercase tracking-[0.16em] text-[#9A6D28] font-medium mb-1">
+                    <label className="block text-[10px] uppercase tracking-[0.16em] text-[#7A541C] font-medium mb-1">
                       Check-out (Saída)
                     </label>
                     <input
@@ -2595,7 +2602,7 @@ export default function HospedeClubApp() {
               {/* 3. SELETOR DE HÓSPEDES & BOTÃO PESQUISAR */}
               <div className="sm:col-span-2 lg:col-span-3 flex items-center gap-2">
                 <div ref={hotelGuestsContainerRef} className="relative flex-1">
-                  <label className="block text-[10px] uppercase tracking-[0.16em] text-[#9A6D28] font-medium mb-1">
+                  <label className="block text-[10px] uppercase tracking-[0.16em] text-[#7A541C] font-medium mb-1">
                     Hóspedes
                   </label>
                   <button
@@ -2621,7 +2628,7 @@ export default function HospedeClubApp() {
                   {isHotelGuestsOpen && (
                     <div className="absolute right-0 w-[min(290px,calc(100vw-2rem))] top-full mt-2 z-50 bg-white border border-[#D5C7B2] rounded-2xl shadow-xl p-4 space-y-3.5">
                       <div className="pb-2 border-b border-[#F0EAE0] flex items-center justify-between">
-                        <span className="text-[10px] uppercase tracking-[0.16em] text-[#9A6D28] font-semibold">
+                        <span className="text-[10px] uppercase tracking-[0.16em] text-[#7A541C] font-semibold">
                           Composição dos Hóspedes
                         </span>
                         <span className="text-xs text-[#5C646B]">
@@ -2776,7 +2783,7 @@ export default function HospedeClubApp() {
 
             {isHotelbedsLoading && <p role="status">{SEARCH_LOADING_MESSAGE}</p>}
             {hotelbedsError && <p role="alert" className="text-[#B83B2B]">{hotelbedsError}</p>}
-            {hotelbedsNotice && <p role="status" className="text-[#9A6D28]">{hotelbedsNotice}</p>}
+            {hotelbedsNotice && <p role="status" className="text-[#7A541C]">{hotelbedsNotice}</p>}
             {!isHotelbedsLoading && !hotelbedsError && (!canBookSelectedHotel || !selectedHotel.rooms.length) &&
               <p>Nenhum quarto disponível para estas datas.</p>}
             {canBookSelectedHotel && <RoomOffers rooms={selectedHotel.rooms} nights={nightsCount} checkIn={checkInDate}
@@ -2797,7 +2804,7 @@ export default function HospedeClubApp() {
         <main className="flex-1 max-w-7xl mx-auto px-3 sm:px-6 md:px-8 py-6 sm:py-10 w-full pb-28 lg:pb-10">
           <button
             onClick={() => setActiveScreen("hotel")}
-            className="inline-flex items-center gap-2 text-xs text-[#9A6D28] font-medium hover:underline mb-4 sm:mb-5 cursor-pointer"
+            className="inline-flex items-center gap-2 text-xs text-[#7A541C] font-medium hover:underline mb-4 sm:mb-5 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Voltar para {selectedHotel.name}</span>
@@ -2817,14 +2824,14 @@ export default function HospedeClubApp() {
               <div className="p-4 sm:p-6 rounded-2xl bg-white border border-[#E5DEC9] shadow-xs">
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <span className="text-[10px] uppercase tracking-[0.2em] text-[#9A6D28] font-medium block">
+                    <span className="text-[10px] uppercase tracking-[0.2em] text-[#7A541C] font-medium block">
                       Hóspede Principal
                     </span>
                     <h3 className="font-editorial text-2xl font-normal text-[#182026]">
                       1. Titular da Reserva
                     </h3>
                   </div>
-                  <div className="w-8 h-8 rounded-full bg-[#B8863B]/10 flex items-center justify-center text-[#9A6D28]">
+                  <div className="w-8 h-8 rounded-full bg-[#B8863B]/10 flex items-center justify-center text-[#7A541C]">
                     <User className="w-4 h-4" />
                   </div>
                 </div>
@@ -2981,14 +2988,14 @@ export default function HospedeClubApp() {
               <div className="p-4 sm:p-6 rounded-2xl bg-white border border-[#E5DEC9] shadow-xs">
                 <div className="flex items-center justify-between mb-3">
                   <div>
-                    <span className="text-[10px] uppercase tracking-[0.2em] text-[#9A6D28] font-medium block">
+                    <span className="text-[10px] uppercase tracking-[0.2em] text-[#7A541C] font-medium block">
                       Acompanhante
                     </span>
                     <h3 className="font-editorial text-2xl font-normal text-[#182026]">
                       2. Segundo Adulto
                     </h3>
                   </div>
-                  <div className="w-8 h-8 rounded-full bg-[#B8863B]/10 flex items-center justify-center text-[#9A6D28]">
+                  <div className="w-8 h-8 rounded-full bg-[#B8863B]/10 flex items-center justify-center text-[#7A541C]">
                     <Users className="w-4 h-4" />
                   </div>
                 </div>
@@ -3141,7 +3148,7 @@ export default function HospedeClubApp() {
                         <CreditCard className="w-4 h-4 text-[#B8863B]" />
                         <span>Cartão em até 12x</span>
                       </span>
-                      <span className="text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium bg-[#B8863B]/10 px-2 py-0.5 rounded-full">
+                      <span className="text-[10px] uppercase tracking-wider text-[#7A541C] font-medium bg-[#B8863B]/10 px-2 py-0.5 rounded-full">
                         Até 12 parcelas
                       </span>
                     </div>
@@ -3166,7 +3173,7 @@ export default function HospedeClubApp() {
                 {/* Campos Específicos para Cartão de Crédito */}
                 {paymentMethod === "card" && (
                   <div className="p-4 rounded-xl bg-[#FAF7F2] border border-[#E2D9C8] mb-6 space-y-3.5">
-                    <span className="text-[10px] uppercase tracking-wider text-[#9A6D28] font-semibold block">
+                    <span className="text-[10px] uppercase tracking-wider text-[#7A541C] font-semibold block">
                       Dados do Cartão de Crédito
                     </span>
 
@@ -3397,7 +3404,7 @@ export default function HospedeClubApp() {
                             setSelectedCancelPolicyText(currentCheckoutQuote?.conditions?.cancellationPolicy?.lines.join("\n") || getRoomCancellationInfo(selectedRoom).details);
                             setLegalModalTab("termos");
                           }}
-                          className="text-[#9A6D28] font-semibold underline hover:text-[#182026] cursor-pointer"
+                          className="text-[#7A541C] font-semibold underline hover:text-[#182026] cursor-pointer"
                         >
                           Termos e Condições Gerais
                         </button>
@@ -3408,7 +3415,7 @@ export default function HospedeClubApp() {
                             setSelectedCancelPolicyText(currentCheckoutQuote?.conditions?.cancellationPolicy?.lines.join("\n") || getRoomCancellationInfo(selectedRoom).details);
                             setLegalModalTab("cancelamento");
                           }}
-                          className="text-[#9A6D28] font-semibold underline hover:text-[#182026] cursor-pointer"
+                          className="text-[#7A541C] font-semibold underline hover:text-[#182026] cursor-pointer"
                         >
                           Políticas de Cancelamento
                         </button>{" "}
@@ -3419,7 +3426,7 @@ export default function HospedeClubApp() {
                             setSelectedCancelPolicyText(currentCheckoutQuote?.conditions?.cancellationPolicy?.lines.join("\n") || getRoomCancellationInfo(selectedRoom).details);
                             setLegalModalTab("privacidade");
                           }}
-                          className="text-[#9A6D28] font-semibold underline hover:text-[#182026] cursor-pointer"
+                          className="text-[#7A541C] font-semibold underline hover:text-[#182026] cursor-pointer"
                         >
                           Proteção de Dados (LGPD)
                         </button>
@@ -3513,7 +3520,7 @@ export default function HospedeClubApp() {
 
             <aside className="lg:col-span-4">
               <div className="p-4 sm:p-6 rounded-2xl bg-white text-[#182026] border border-[#E5DEC9] shadow-sm">
-                <span className="text-[10px] uppercase tracking-[0.2em] text-[#9A6D28] font-medium">
+                <span className="text-[10px] uppercase tracking-[0.2em] text-[#7A541C] font-medium">
                   Resumo da Estadia
                 </span>
                 <h3 className="font-editorial text-2xl font-normal mt-1 text-[#182026]">
@@ -3569,7 +3576,7 @@ export default function HospedeClubApp() {
                   </div>
 
                   <div className="pt-3 border-t border-[#EAE3D5] flex justify-between items-baseline">
-                    <span className="text-xs uppercase tracking-wider text-[#9A6D28] font-medium">
+                    <span className="text-xs uppercase tracking-wider text-[#7A541C] font-medium">
                       Total
                     </span>
                     <span className="text-2xl font-semibold text-[#0F5257]">
@@ -3620,7 +3627,7 @@ export default function HospedeClubApp() {
               }}
               className={`flex flex-col items-center justify-center py-1 text-[10px] cursor-pointer touch-manipulation transition ${
                 activeScreen === "home" && !showFavoritesOnly
-                  ? "text-[#9A6D28] font-bold"
+                  ? "text-[#7A541C] font-bold"
                   : "text-[#5C646B]"
               }`}
             >
@@ -3659,7 +3666,7 @@ export default function HospedeClubApp() {
                   setShowClubModal(true);
                 }
               }}
-              className="flex flex-col items-center justify-center py-1 text-[10px] text-[#5C646B] hover:text-[#9A6D28] cursor-pointer touch-manipulation transition"
+              className="flex flex-col items-center justify-center py-1 text-[10px] text-[#5C646B] hover:text-[#7A541C] cursor-pointer touch-manipulation transition"
             >
               <Users className="w-4 h-4 mb-0.5 text-[#B8863B]" />
               <span className="truncate max-w-[70px]">
@@ -3671,7 +3678,7 @@ export default function HospedeClubApp() {
             {loggedCustomer && (
               <button
                 onClick={() => setActiveScreen("checkout")}
-                className="flex flex-col items-center justify-center py-1 text-[10px] text-[#5C646B] hover:text-[#9A6D28] cursor-pointer touch-manipulation transition"
+                className="flex flex-col items-center justify-center py-1 text-[10px] text-[#5C646B] hover:text-[#7A541C] cursor-pointer touch-manipulation transition"
               >
                 <ShieldCheck className="w-4 h-4 mb-0.5 text-[#0F5257]" />
                 <span>Reserva</span>
@@ -3697,7 +3704,7 @@ export default function HospedeClubApp() {
             <div className="shrink-0 border-b border-[#EAE3D5] px-5 pt-5 pb-3 sm:px-7">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <span className="text-[10px] uppercase tracking-[0.2em] text-[#9A6D28] font-medium block mb-0.5">
+                  <span className="text-[10px] uppercase tracking-[0.2em] text-[#7A541C] font-medium block mb-0.5">
                     {loggedCustomer ? "Minha conta" : "Cadastro Oficial de Membro"}
                   </span>
                   <h3 className="font-editorial text-2xl sm:text-3xl font-normal text-[#182026]">
@@ -3727,7 +3734,7 @@ export default function HospedeClubApp() {
                     onClick={() => setClubModalTab("profile")}
                     className={`border-b-2 px-3 pb-2.5 text-xs font-semibold uppercase tracking-wider transition cursor-pointer ${
                       clubModalTab === "profile"
-                        ? "border-[#B8863B] text-[#9A6D28]"
+                        ? "border-[#B8863B] text-[#7A541C]"
                         : "border-transparent text-[#5C646B] hover:text-[#182026]"
                     }`}
                   >
@@ -3740,7 +3747,7 @@ export default function HospedeClubApp() {
                     onClick={() => setClubModalTab("bookings")}
                     className={`border-b-2 px-3 pb-2.5 text-xs font-semibold uppercase tracking-wider transition cursor-pointer ${
                       clubModalTab === "bookings"
-                        ? "border-[#B8863B] text-[#9A6D28]"
+                        ? "border-[#B8863B] text-[#7A541C]"
                         : "border-transparent text-[#5C646B] hover:text-[#182026]"
                     }`}
                   >
@@ -3786,7 +3793,7 @@ export default function HospedeClubApp() {
                   >
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
+                        <label className="block text-[10px] uppercase tracking-wider text-[#7A541C] font-medium mb-1">
                           Nome Completo
                         </label>
                         <input
@@ -3799,7 +3806,7 @@ export default function HospedeClubApp() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
+                        <label className="block text-[10px] uppercase tracking-wider text-[#7A541C] font-medium mb-1">
                           WhatsApp / Telefone
                         </label>
                         <input
@@ -3815,7 +3822,7 @@ export default function HospedeClubApp() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
+                        <label className="block text-[10px] uppercase tracking-wider text-[#7A541C] font-medium mb-1">
                           E-mail Principal
                         </label>
                         <input
@@ -3828,7 +3835,7 @@ export default function HospedeClubApp() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
+                        <label className="block text-[10px] uppercase tracking-wider text-[#7A541C] font-medium mb-1">
                           Cidade / Estado de Origem
                         </label>
                         <select
@@ -3848,7 +3855,7 @@ export default function HospedeClubApp() {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
+                      <label className="block text-[10px] uppercase tracking-wider text-[#7A541C] font-medium mb-1">
                         Perfil de Viagem Preferido
                       </label>
                       <div className="grid grid-cols-3 gap-2">
@@ -3870,7 +3877,7 @@ export default function HospedeClubApp() {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] uppercase tracking-wider text-[#9A6D28] font-medium mb-1">
+                      <label className="block text-[10px] uppercase tracking-wider text-[#7A541C] font-medium mb-1">
                         Destinos de Interesse para Campanhas de Membro
                       </label>
                       <div className="flex flex-wrap gap-1.5">
@@ -3946,7 +3953,7 @@ export default function HospedeClubApp() {
                   </div>
 
                   {accountDeletedNotice && (
-                    <p className="text-xs text-[#9A6D28] mt-3">{accountDeletedNotice}</p>
+                    <p className="text-xs text-[#7A541C] mt-3">{accountDeletedNotice}</p>
                   )}
                 </>
               )}
@@ -4004,15 +4011,15 @@ export default function HospedeClubApp() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs text-[#5C646B]">
-            <Link href="/termos" className="hover:text-[#9A6D28] transition underline font-medium">
+            <Link href="/termos" className="hover:text-[#7A541C] transition underline font-medium">
               Termos e Condições
             </Link>
             <span className="text-[#182026]/15">•</span>
-            <Link href="/cancelamento" className="hover:text-[#9A6D28] transition underline font-medium">
+            <Link href="/cancelamento" className="hover:text-[#7A541C] transition underline font-medium">
               Políticas de Cancelamento
             </Link>
             <span className="text-[#182026]/15">•</span>
-            <Link href="/privacidade" className="hover:text-[#9A6D28] transition underline font-medium">
+            <Link href="/privacidade" className="hover:text-[#7A541C] transition underline font-medium">
               Proteção de Dados (LGPD)
             </Link>
             <span className="text-[#182026]/15">•</span>
@@ -4025,7 +4032,7 @@ export default function HospedeClubApp() {
                   setIsAuthModalOpen(true);
                 }
               }}
-              className="hover:text-[#9A6D28] cursor-pointer"
+              className="hover:text-[#7A541C] cursor-pointer"
             >
               {loggedCustomer ? "Meu Perfil de Membro" : "Cadastrar no Hóspede Club"}
             </button>
