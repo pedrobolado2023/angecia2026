@@ -2,7 +2,70 @@ import { NextRequest, NextResponse } from "next/server";
 import { findBrazilHotelbedsCodes, searchHotelbedsAvailability } from "@/lib/hotelbeds";
 import { calculateVellutoPricing } from "@/lib/pricingEngine";
 import { getSyncExchangeRateToBRL } from "@/lib/currency";
-import { processMercadoPagoPayment } from "@/lib/mercadopago";
+
+function getMercadoPagoAccessToken(): string {
+  const mode = (process.env.CHECKOUT_MODE || "").trim().toLowerCase();
+  if (mode === "test") {
+    return (
+      process.env.MERCADOPAGO_TEST_ACCESS_TOKEN?.trim() ||
+      process.env.MERCADOPAGO_ACCESS_TOKEN?.trim() ||
+      process.env.MP_ACCESS_TOKEN?.trim() ||
+      ""
+    );
+  }
+  return (
+    process.env.MERCADOPAGO_PROD_ACCESS_TOKEN?.trim() ||
+    process.env.MERCADOPAGO_ACCESS_TOKEN?.trim() ||
+    process.env.MERCADOPAGO_TEST_ACCESS_TOKEN?.trim() ||
+    process.env.MP_ACCESS_TOKEN?.trim() ||
+    ""
+  );
+}
+
+async function createMercadoPagoPixCode(input: {
+  reference: string;
+  amount: number;
+  description: string;
+  payerName: string;
+  payerEmail: string;
+  payerCpf: string;
+}): Promise<string | null> {
+  const accessToken = getMercadoPagoAccessToken();
+  if (!accessToken) return null;
+  const parts = input.payerName.trim().split(/\s+/);
+  const firstName = parts[0] || "Cliente";
+  const lastName = parts.slice(1).join(" ") || "HospedeClub";
+  const cleanCpf = input.payerCpf.replace(/\D/g, "");
+  try {
+    const res = await fetch("https://api.mercadopago.com/v1/payments", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        "X-Idempotency-Key": `hc-wa-${input.reference}`,
+      },
+      body: JSON.stringify({
+        transaction_amount: Number(input.amount.toFixed(2)),
+        description: input.description.slice(0, 250),
+        payment_method_id: "pix",
+        external_reference: input.reference,
+        payer: {
+          email: input.payerEmail,
+          first_name: firstName,
+          last_name: lastName,
+          identification: { type: "CPF", number: cleanCpf },
+        },
+        notification_url: "https://hospedeclub.com.br/api/webhooks/payment",
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const data = await res.json();
+    const qrCode = data?.point_of_interaction?.transaction_data?.qr_code;
+    return res.ok && qrCode ? String(qrCode) : null;
+  } catch {
+    return null;
+  }
+}
 
 function normalize(s: string): string {
   return String(s || "")
@@ -41,10 +104,7 @@ async function createCheckoutProLink(input: {
   payerPhone: string;
   paymentMethod: "pix" | "card" | "both";
 }): Promise<{ ok: boolean; paymentUrl?: string; preferenceId?: string; isSimulation: boolean; message?: string }> {
-  const accessToken =
-    process.env.MERCADOPAGO_ACCESS_TOKEN?.trim() ||
-    process.env.MP_ACCESS_TOKEN?.trim() ||
-    "";
+  const accessToken = getMercadoPagoAccessToken();
 
   if (!accessToken) {
     return {
@@ -283,22 +343,14 @@ export async function POST(request: NextRequest) {
     // Se for Pix, também gera o código Pix Copia e Cola direto para enviar no WhatsApp
     let pixCopyPaste: string | null = null;
     if (paymentMethod === "pix" || paymentMethod === "both") {
-      const nameParts = guestName.split(/\s+/);
-      const pixResult = await processMercadoPagoPayment({
+      pixCopyPaste = await createMercadoPagoPixCode({
+        reference,
         amount: matchedRoom.totalPix,
         description,
-        paymentMethod: "pix",
-        payer: {
-          email: guestEmail,
-          firstName: nameParts[0] || "Cliente",
-          lastName: nameParts.slice(1).join(" ") || "HospedeClub",
-          cpf: guestCpf,
-          phone: guestPhone,
-        },
+        payerName: guestName,
+        payerEmail: guestEmail,
+        payerCpf: guestCpf,
       });
-      if (pixResult.ok && pixResult.pix?.qrCode) {
-        pixCopyPaste = pixResult.pix.qrCode;
-      }
     }
 
     return NextResponse.json({
