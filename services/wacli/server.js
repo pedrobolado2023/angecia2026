@@ -13,6 +13,7 @@ app.use(express.json());
 const PORT = process.env.PORT || 3001;
 const API_SECRET = process.env.WACLI_API_KEY || process.env.WACLI_TOKEN || "";
 const STORE_DIR = process.env.WACLI_STORE_DIR || "/data/store";
+const N8N_WEBHOOK_URL = (process.env.N8N_WEBHOOK_URL || "").trim();
 
 let currentQrCode = null;
 let currentRawQr = null;
@@ -547,12 +548,123 @@ app.get("/qr", async (req, res) => {
   `);
 });
 
+// =====================================================================
+// LISTENER DE MENSAGENS RECEBIDAS -> WEBHOOK N8N (OPCIONAL VIA N8N_WEBHOOK_URL)
+// =====================================================================
+let syncFollowProc = null;
+let messagePollerInterval = null;
+let isPollingMessages = false;
+let initialSeedDone = false;
+const seenMessageIds = new Set();
+
+function startSyncFollow() {
+  if (!N8N_WEBHOOK_URL || syncFollowProc) return;
+  try {
+    console.log("[WACLI WEBHOOK] Iniciando 'wacli sync --follow' para receber mensagens...");
+    syncFollowProc = spawn("wacli", ["sync", "--follow"], {
+      env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
+    });
+    syncFollowProc.on("close", (code) => {
+      console.log(`[WACLI WEBHOOK] 'wacli sync --follow' encerrou (code=${code}). Reiniciando em 5s se conectado...`);
+      syncFollowProc = null;
+      if (authStatus === "connected" && N8N_WEBHOOK_URL) {
+        setTimeout(startSyncFollow, 5000);
+      }
+    });
+    syncFollowProc.on("error", (err) => {
+      console.error("[WACLI WEBHOOK] Erro no sync --follow:", err.message);
+      syncFollowProc = null;
+    });
+  } catch (err) {
+    console.error("[WACLI WEBHOOK] Falha ao iniciar sync --follow:", err.message);
+  }
+}
+
+async function pollAndForwardMessages() {
+  if (!N8N_WEBHOOK_URL || authStatus !== "connected" || isPollingMessages) return;
+  isPollingMessages = true;
+  try {
+    const { stdout } = await execFileAsync(
+      "wacli",
+      ["messages", "list", "--limit", "15", "--json"],
+      {
+        env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
+        timeout: 10000,
+      }
+    );
+    const parsed = JSON.parse(stdout || "[]");
+    const messages = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.messages) ? parsed.messages : [];
+
+    if (!initialSeedDone) {
+      for (const m of messages) {
+        const id = m.id || m.ID || m.key?.id;
+        if (id) seenMessageIds.add(String(id));
+      }
+      initialSeedDone = true;
+      return;
+    }
+
+    // Processa do mais antigo para o mais novo
+    for (const m of [...messages].reverse()) {
+      const id = String(m.id || m.ID || m.key?.id || "");
+      if (!id || seenMessageIds.has(id)) continue;
+      seenMessageIds.add(id);
+      if (seenMessageIds.size > 500) {
+        const first = seenMessageIds.values().next().value;
+        if (first) seenMessageIds.delete(first);
+      }
+
+      const fromMe = Boolean(m.fromMe ?? m.FromMe ?? m.key?.fromMe ?? false);
+      if (fromMe) continue;
+
+      const rawFrom = String(m.chatJid || m.ChatJID || m.from || m.From || m.key?.remoteJid || "");
+      if (!rawFrom || rawFrom.endsWith("@g.us") || rawFrom === "status@broadcast") continue;
+
+      const text = String(m.text || m.Text || m.body || m.Body || m.caption || "").trim();
+      if (!text) continue;
+
+      const number = rawFrom.replace(/@.*/, "").replace(/\D/g, "");
+      const payload = {
+        event: "message.received",
+        id,
+        from: rawFrom,
+        number,
+        pushName: m.pushName || m.PushName || m.senderName || "",
+        text,
+        timestamp: m.timestamp || m.Timestamp || new Date().toISOString(),
+      };
+
+      fetch(N8N_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10000),
+      }).catch((err) => {
+        console.error("[WACLI WEBHOOK] Erro ao enviar para N8N:", err.message);
+      });
+    }
+  } catch {
+    // silencia erros pontuais de polling/CLI
+  } finally {
+    isPollingMessages = false;
+  }
+}
+
+function startWebhookListener() {
+  if (!N8N_WEBHOOK_URL) return;
+  startSyncFollow();
+  if (!messagePollerInterval) {
+    messagePollerInterval = setInterval(pollAndForwardMessages, 4000);
+  }
+}
+
 // Inicialização do Servidor HTTP
 app.listen(PORT, () => {
   console.log(`[WACLI GATEWAY] Servidor ativo e ouvindo requisições na porta ${PORT}`);
   checkAuthStatus().then((info) => {
     if (info.isAuthenticated) {
       console.log(`[WACLI GATEWAY] Sessão autenticada ativa detectada para: ${info.linkedJid}`);
+      startWebhookListener();
     } else {
       console.log("[WACLI GATEWAY] Sessão não autenticada. Gerando QR Code inicial...");
       triggerAuth();
