@@ -134,9 +134,7 @@ async function createCheckoutProLink(input: {
   const cleanPhone = input.payerPhone.replace(/\D/g, "");
 
   const excludedPaymentTypes =
-    input.paymentMethod === "pix"
-      ? [{ id: "credit_card" }, { id: "debit_card" }, { id: "ticket" }]
-      : input.paymentMethod === "card"
+    input.paymentMethod === "card"
       ? [{ id: "bank_transfer" }, { id: "ticket" }]
       : [{ id: "ticket" }];
 
