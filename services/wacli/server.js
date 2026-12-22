@@ -571,6 +571,7 @@ let syncFollowProc = null;
 let messagePollerInterval = null;
 let isPollingMessages = false;
 let initialSeedDone = false;
+let loggedSampleMessage = false;
 const seenMessageIds = new Set();
 
 function startSyncFollow() {
@@ -579,6 +580,10 @@ function startSyncFollow() {
     console.log("[WACLI WEBHOOK] Iniciando 'wacli sync --follow' para receber mensagens...");
     syncFollowProc = spawn("wacli", ["sync", "--follow"], {
       env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
+    });
+    syncFollowProc.stderr.on("data", (data) => {
+      const txt = data.toString().trim();
+      if (txt) console.log(`[WACLI SYNC] ${txt.slice(0, 200)}`);
     });
     syncFollowProc.on("close", (code) => {
       console.log(`[WACLI WEBHOOK] 'wacli sync --follow' encerrou (code=${code}). Reiniciando em 5s se conectado...`);
@@ -609,20 +614,34 @@ async function pollAndForwardMessages() {
       }
     );
     const parsed = JSON.parse(stdout || "[]");
-    const messages = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.messages) ? parsed.messages : [];
+    const messages = Array.isArray(parsed)
+      ? parsed
+      : Array.isArray(parsed?.data)
+      ? parsed.data
+      : Array.isArray(parsed?.data?.messages)
+      ? parsed.data.messages
+      : Array.isArray(parsed?.messages)
+      ? parsed.messages
+      : [];
+
+    if (!loggedSampleMessage && messages.length > 0) {
+      loggedSampleMessage = true;
+      console.log("[WACLI WEBHOOK] Exemplo de mensagem (chaves):", Object.keys(messages[0] || {}).join(", "));
+    }
 
     if (!initialSeedDone) {
       for (const m of messages) {
-        const id = m.id || m.ID || m.key?.id;
+        const id = m.id || m.ID || m.MsgID || m.key?.id;
         if (id) seenMessageIds.add(String(id));
       }
       initialSeedDone = true;
+      console.log(`[WACLI WEBHOOK] Seed inicial concluído (${seenMessageIds.size} mensagens ignoradas).`);
       return;
     }
 
     // Processa do mais antigo para o mais novo
     for (const m of [...messages].reverse()) {
-      const id = String(m.id || m.ID || m.key?.id || "");
+      const id = String(m.id || m.ID || m.MsgID || m.key?.id || "");
       if (!id || seenMessageIds.has(id)) continue;
       seenMessageIds.add(id);
       if (seenMessageIds.size > 500) {
@@ -633,21 +652,29 @@ async function pollAndForwardMessages() {
       const fromMe = Boolean(m.fromMe ?? m.FromMe ?? m.key?.fromMe ?? false);
       if (fromMe) continue;
 
-      const rawFrom = String(m.chatJid || m.ChatJID || m.from || m.From || m.key?.remoteJid || "");
+      const rawFrom = String(
+        m.Chat || m.chat || m.ChatJID || m.chatJid || m.chat_jid || m.From || m.from || m.key?.remoteJid || ""
+      );
       if (!rawFrom || rawFrom.endsWith("@g.us") || rawFrom === "status@broadcast") continue;
 
-      const text = String(m.text || m.Text || m.body || m.Body || m.caption || "").trim();
+      const text = String(
+        m.Text || m.text || m.Body || m.body || m.Caption || m.caption || m.Media?.Caption || ""
+      ).trim();
       if (!text) continue;
 
-      const number = rawFrom.replace(/@.*/, "").replace(/\D/g, "");
+      const senderCandidate = String(m.SenderJID || m.senderJid || m.Sender || m.sender || rawFrom);
+      const numberSource = senderCandidate.includes("@s.whatsapp.net") ? senderCandidate : rawFrom;
+      const number = numberSource.replace(/@.*/, "").replace(/\D/g, "");
+      if (!number) continue;
+
       const payload = {
         event: "message.received",
         id,
         from: rawFrom,
         number,
-        pushName: m.pushName || m.PushName || m.senderName || "",
+        pushName: m.ChatName || m.chatName || m.pushName || m.PushName || m.senderName || "",
         text,
-        timestamp: m.timestamp || m.Timestamp || new Date().toISOString(),
+        timestamp: m.Timestamp || m.timestamp || new Date().toISOString(),
       };
 
       console.log(`[WACLI WEBHOOK] Encaminhando mensagem ${id} de ${number} para N8N...`);
