@@ -146,6 +146,17 @@ app.post("/send", authMiddleware, async (req, res) => {
   }
   const target = `${cleanPhone}@s.whatsapp.net`;
 
+  const hadSyncFollow = Boolean(syncFollowProc);
+  if (syncFollowProc) {
+    try {
+      syncFollowProc.kill("SIGTERM");
+    } catch {
+      // ignore
+    }
+    syncFollowProc = null;
+    await new Promise((r) => setTimeout(r, 400));
+  }
+
   try {
     await execFileAsync(
       "wacli", ["send", "text", "--to", target, "--message", message],
@@ -162,11 +173,15 @@ app.post("/send", authMiddleware, async (req, res) => {
   } catch (err) {
     const details = String(err.stderr || err.stdout || "");
     const selfNumber = /linked account itself|self-messages/i.test(details);
-    console.error("[WACLI SEND ERROR]", selfNumber ? "Destino é o próprio número do gateway." : "Falha no envio.");
+    console.error("[WACLI SEND ERROR]", selfNumber ? "Destino é o próprio número do gateway." : `Falha no envio: ${details.slice(0, 200)}`);
     return res.status(500).json({
       success: false,
       error: selfNumber ? "linked account itself" : "Falha no envio por WhatsApp.",
     });
+  } finally {
+    if (hadSyncFollow && N8N_WEBHOOK_URL && authStatus === "connected") {
+      startSyncFollow();
+    }
   }
 });
 
