@@ -635,17 +635,27 @@ async function pollAndForwardMessages() {
         timestamp: m.timestamp || m.Timestamp || new Date().toISOString(),
       };
 
+      console.log(`[WACLI WEBHOOK] Encaminhando mensagem ${id} de ${number} para N8N...`);
       fetch(N8N_WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(10000),
-      }).catch((err) => {
-        console.error("[WACLI WEBHOOK] Erro ao enviar para N8N:", err.message);
-      });
+      })
+        .then(async (res) => {
+          if (!res.ok) {
+            const body = await res.text().catch(() => "");
+            console.error(`[WACLI WEBHOOK] N8N retornou HTTP ${res.status}: ${body.slice(0, 200)}`);
+          } else {
+            console.log(`[WACLI WEBHOOK] Mensagem ${id} entregue ao N8N (HTTP ${res.status}).`);
+          }
+        })
+        .catch((err) => {
+          console.error("[WACLI WEBHOOK] Erro ao enviar para N8N:", err.message);
+        });
     }
-  } catch {
-    // silencia erros pontuais de polling/CLI
+  } catch (err) {
+    console.error("[WACLI WEBHOOK] Erro no polling de mensagens:", err?.message || err);
   } finally {
     isPollingMessages = false;
   }
