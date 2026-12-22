@@ -29,9 +29,9 @@ async function createMercadoPagoPixCode(input: {
   payerName: string;
   payerEmail: string;
   payerCpf: string;
-}): Promise<string | null> {
+}): Promise<{ qrCode: string | null; error: string | null }> {
   const accessToken = getMercadoPagoAccessToken();
-  if (!accessToken) return null;
+  if (!accessToken) return { qrCode: null, error: "Access Token não configurado." };
   const parts = input.payerName.trim().split(/\s+/);
   const firstName = parts[0] || "Cliente";
   const lastName = parts.slice(1).join(" ") || "HospedeClub";
@@ -61,9 +61,20 @@ async function createMercadoPagoPixCode(input: {
     });
     const data = await res.json();
     const qrCode = data?.point_of_interaction?.transaction_data?.qr_code;
-    return res.ok && qrCode ? String(qrCode) : null;
-  } catch {
-    return null;
+    if (res.ok && qrCode) {
+      return { qrCode: String(qrCode), error: null };
+    }
+    const errMsg =
+      data?.message ||
+      data?.cause?.[0]?.description ||
+      `HTTP ${res.status} ao gerar Pix no Mercado Pago`;
+    console.warn("[Agent Checkout] Pix error:", errMsg);
+    return { qrCode: null, error: String(errMsg) };
+  } catch (err: unknown) {
+    return {
+      qrCode: null,
+      error: err instanceof Error ? err.message : "Falha ao gerar Pix.",
+    };
   }
 }
 
@@ -342,8 +353,9 @@ export async function POST(request: NextRequest) {
 
     // Se for Pix, também gera o código Pix Copia e Cola direto para enviar no WhatsApp
     let pixCopyPaste: string | null = null;
+    let pixError: string | null = null;
     if (paymentMethod === "pix" || paymentMethod === "both") {
-      pixCopyPaste = await createMercadoPagoPixCode({
+      const pixRes = await createMercadoPagoPixCode({
         reference,
         amount: matchedRoom.totalPix,
         description,
@@ -351,6 +363,8 @@ export async function POST(request: NextRequest) {
         payerEmail: guestEmail,
         payerCpf: guestCpf,
       });
+      pixCopyPaste = pixRes.qrCode;
+      pixError = pixRes.error;
     }
 
     return NextResponse.json({
@@ -367,6 +381,7 @@ export async function POST(request: NextRequest) {
       paymentMethod,
       paymentUrl: linkResult.paymentUrl,
       pixCopyPaste,
+      pixError,
       isSimulation: linkResult.isSimulation,
       message: linkResult.message || "Link de pagamento gerado com sucesso.",
     });
