@@ -106,6 +106,7 @@ async function checkAuthStatus() {
       authStatus = "connected";
       currentQrCode = null;
       killActiveAuth();
+      startWebhookListener();
 
       const jidMatch = doc.match(/LINKED_JID\s+([^\s]+)/);
       if (jidMatch) {
