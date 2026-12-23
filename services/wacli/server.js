@@ -106,7 +106,9 @@ async function checkAuthStatus() {
       authStatus = "connected";
       currentQrCode = null;
       killActiveAuth();
-      startWebhookListener();
+      if (!isSendingMessage) {
+        startWebhookListener();
+      }
 
       const jidMatch = doc.match(/LINKED_JID\s+([^\s]+)/);
       if (jidMatch) {
@@ -206,45 +208,66 @@ app.post("/send", authMiddleware, async (req, res) => {
     maxParts: 5,
   });
 
-  const hadSyncFollow = Boolean(syncFollowProc);
-  if (syncFollowProc) {
-    try {
-      syncFollowProc.kill("SIGTERM");
-    } catch {
-      // ignore
-    }
-    syncFollowProc = null;
-    await new Promise((r) => setTimeout(r, 400));
+  // Serializa envios para nunca disputar o lock do /data/store com sync --follow ou polling
+  while (isSendingMessage) {
+    await new Promise((r) => setTimeout(r, 250));
   }
+  isSendingMessage = true;
+
+  const hadSyncFollow = Boolean(syncFollowProc) || Boolean(N8N_WEBHOOK_URL);
+  await stopSyncFollowAndWait();
 
   try {
+    let sentCount = 0;
     for (let i = 0; i < parts.length; i++) {
-      await execFileAsync(
-        "wacli", ["send", "text", "--to", target, "--message", parts[i]],
-        {
-          env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
-          timeout: 25000,
+      let sent = false;
+      let lastPartErr = null;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          await execFileAsync(
+            "wacli", ["send", "text", "--to", target, "--message", parts[i]],
+            {
+              env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
+              timeout: 25000,
+            }
+          );
+          sent = true;
+          break;
+        } catch (err) {
+          lastPartErr = err;
+          const d = String(err?.stderr || err?.stdout || "");
+          if (/locked/i.test(d) && attempt === 1) {
+            await new Promise((r) => setTimeout(r, 900));
+            continue;
+          }
+          break;
         }
-      );
+      }
+
+      if (!sent) {
+        console.error(`[WACLI SEND ERROR] Falha na parte ${i + 1}/${parts.length} para ${cleanPhone}:`, String(lastPartErr?.stderr || lastPartErr?.stdout || lastPartErr?.message || "").slice(0, 200));
+        throw lastPartErr;
+      }
+
+      sentCount++;
+      if (parts.length > 1) {
+        console.log(`[WACLI SEND] Parte ${i + 1}/${parts.length} enviada para ${cleanPhone}.`);
+      }
 
       // Pausa humanizada entre balões quando houver mais de 1 parte
       if (i < parts.length - 1) {
-        const delayMs = Math.min(2200, Math.max(1200, parts[i].length * 4));
+        const delayMs = Math.min(1400, Math.max(900, parts[i].length * 3));
         await new Promise((r) => setTimeout(r, delayMs));
       }
-    }
-
-    if (parts.length > 1) {
-      console.log(`[WACLI SEND] Mensagem enviada em ${parts.length} partes humanizadas para ${cleanPhone}.`);
     }
 
     return res.json({
       success: true,
       messageId: `WACLI-${Date.now()}`,
-      partsSent: parts.length,
+      partsSent: sentCount,
     });
   } catch (err) {
-    const details = String(err.stderr || err.stdout || "");
+    const details = String(err?.stderr || err?.stdout || "");
     const selfNumber = /linked account itself|self-messages/i.test(details);
     console.error("[WACLI SEND ERROR]", selfNumber ? "Destino é o próprio número do gateway." : `Falha no envio: ${details.slice(0, 200)}`);
     return res.status(500).json({
@@ -252,6 +275,7 @@ app.post("/send", authMiddleware, async (req, res) => {
       error: selfNumber ? "linked account itself" : "Falha no envio por WhatsApp.",
     });
   } finally {
+    isSendingMessage = false;
     if (hadSyncFollow && N8N_WEBHOOK_URL && authStatus === "connected") {
       startSyncFollow();
     }
@@ -641,33 +665,75 @@ app.get("/qr", async (req, res) => {
 // LISTENER DE MENSAGENS RECEBIDAS -> WEBHOOK N8N (OPCIONAL VIA N8N_WEBHOOK_URL)
 // =====================================================================
 let syncFollowProc = null;
+let syncFollowRestartTimer = null;
+let isSendingMessage = false;
 let messagePollerInterval = null;
 let isPollingMessages = false;
 let initialSeedDone = false;
 let loggedSampleMessage = false;
 const seenMessageIds = new Set();
 
+function clearSyncRestartTimer() {
+  if (syncFollowRestartTimer) {
+    clearTimeout(syncFollowRestartTimer);
+    syncFollowRestartTimer = null;
+  }
+}
+
+async function stopSyncFollowAndWait(timeoutMs = 2000) {
+  clearSyncRestartTimer();
+  const proc = syncFollowProc;
+  if (!proc) return;
+  syncFollowProc = null;
+  await new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const timer = setTimeout(finish, timeoutMs);
+    proc.once("close", () => {
+      clearTimeout(timer);
+      finish();
+    });
+    try {
+      proc.kill("SIGTERM");
+    } catch {
+      clearTimeout(timer);
+      finish();
+    }
+  });
+}
+
 function startSyncFollow() {
-  if (!N8N_WEBHOOK_URL || syncFollowProc) return;
+  if (!N8N_WEBHOOK_URL || syncFollowProc || isSendingMessage) return;
+  clearSyncRestartTimer();
   try {
     console.log("[WACLI WEBHOOK] Iniciando 'wacli sync --follow' para receber mensagens...");
-    syncFollowProc = spawn("wacli", ["sync", "--follow"], {
+    const proc = spawn("wacli", ["sync", "--follow"], {
       env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
     });
-    syncFollowProc.stderr.on("data", (data) => {
+    syncFollowProc = proc;
+    proc.stderr.on("data", (data) => {
       const txt = data.toString().trim();
       if (txt) console.log(`[WACLI SYNC] ${txt.slice(0, 200)}`);
     });
-    syncFollowProc.on("close", (code) => {
-      console.log(`[WACLI WEBHOOK] 'wacli sync --follow' encerrou (code=${code}). Reiniciando em 5s se conectado...`);
-      syncFollowProc = null;
-      if (authStatus === "connected" && N8N_WEBHOOK_URL) {
-        setTimeout(startSyncFollow, 5000);
+    proc.on("close", (code) => {
+      console.log(`[WACLI WEBHOOK] 'wacli sync --follow' encerrou (code=${code}).`);
+      if (syncFollowProc === proc) {
+        syncFollowProc = null;
+      }
+      if (!isSendingMessage && authStatus === "connected" && N8N_WEBHOOK_URL) {
+        clearSyncRestartTimer();
+        syncFollowRestartTimer = setTimeout(startSyncFollow, 5000);
       }
     });
-    syncFollowProc.on("error", (err) => {
+    proc.on("error", (err) => {
       console.error("[WACLI WEBHOOK] Erro no sync --follow:", err.message);
-      syncFollowProc = null;
+      if (syncFollowProc === proc) {
+        syncFollowProc = null;
+      }
     });
   } catch (err) {
     console.error("[WACLI WEBHOOK] Falha ao iniciar sync --follow:", err.message);
@@ -675,7 +741,7 @@ function startSyncFollow() {
 }
 
 async function pollAndForwardMessages() {
-  if (!N8N_WEBHOOK_URL || authStatus !== "connected" || isPollingMessages) return;
+  if (!N8N_WEBHOOK_URL || authStatus !== "connected" || isPollingMessages || isSendingMessage) return;
   isPollingMessages = true;
   try {
     const { stdout } = await execFileAsync(
