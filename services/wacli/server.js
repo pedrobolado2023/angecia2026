@@ -2,6 +2,7 @@ const express = require("express");
 const { spawn, exec, execFile } = require("child_process");
 const { promisify } = require("util");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const QRCode = require("qrcode");
 
@@ -134,6 +135,29 @@ function authMiddleware(req, res, next) {
   }
   next();
 }
+
+// Endpoint opcional para baixar mídia (áudio/imagem) em base64 sob demanda
+app.post("/media/base64", authMiddleware, async (req, res) => {
+  const { chat, id, messageType, mimeType } = req.body || {};
+  if (typeof chat !== "string" || !chat.trim() || typeof id !== "string" || !id.trim()) {
+    return res.status(400).json({ error: "Parâmetros 'chat' e 'id' são obrigatórios." });
+  }
+  try {
+    const inferredType =
+      typeof messageType === "string" && messageType.trim()
+        ? messageType.trim()
+        : String(mimeType || "").startsWith("audio/")
+        ? "audioMessage"
+        : "imageMessage";
+    const media = await downloadMediaAsBase64(chat.trim(), id.trim(), inferredType, mimeType);
+    if (!media) {
+      return res.status(404).json({ ok: false, error: "Mídia não encontrada ou indisponível." });
+    }
+    return res.json({ ok: true, ...media });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err?.message || "Falha ao baixar mídia." });
+  }
+});
 
 // Quebra mensagens longas em balões menores e naturais para WhatsApp
 function splitMessageHumanized(rawText, { forceSplit = false, maxChunk = 400, maxParts = 5 } = {}) {
@@ -740,6 +764,120 @@ function startSyncFollow() {
   }
 }
 
+function detectMessageType(m) {
+  const rawType = String(
+    m.MediaType ||
+      m.mediaType ||
+      m.Media?.Type ||
+      m.Media?.MediaType ||
+      m.MessageType ||
+      m.messageType ||
+      m.Type ||
+      m.type ||
+      ""
+  ).toLowerCase();
+  const rawMime = String(
+    m.MimeType || m.mimeType || m.Media?.MimeType || m.Media?.Mimetype || ""
+  ).toLowerCase();
+
+  if (rawType.includes("sticker") || rawMime.includes("webp")) {
+    // Figurinha normalmente vem como image/webp com tipo sticker
+    if (rawType.includes("sticker")) return "stickerMessage";
+  }
+  if (rawType.includes("audio") || rawType.includes("ptt") || rawType.includes("voice") || rawMime.startsWith("audio/")) {
+    return "audioMessage";
+  }
+  if (rawType.includes("image") || rawType.includes("photo") || rawMime.startsWith("image/")) {
+    return "imageMessage";
+  }
+  if (rawType.includes("video") || rawMime.startsWith("video/")) {
+    return "videoMessage";
+  }
+  return "conversation";
+}
+
+function guessMediaMeta(messageType, rawMime) {
+  const cleanMime = String(rawMime || "").split(";")[0].trim().toLowerCase();
+  if (messageType === "audioMessage") {
+    const mime = cleanMime.startsWith("audio/") ? cleanMime : "audio/ogg";
+    const ext = mime.includes("mpeg") || mime.includes("mp3")
+      ? "mp3"
+      : mime.includes("mp4") || mime.includes("m4a")
+      ? "m4a"
+      : mime.includes("wav")
+      ? "wav"
+      : "ogg";
+    return { mimeType: mime, fileName: `audio.${ext}` };
+  }
+  if (messageType === "imageMessage") {
+    const mime = cleanMime.startsWith("image/") ? cleanMime : "image/jpeg";
+    const ext = mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+    return { mimeType: mime, fileName: `image.${ext}` };
+  }
+  return { mimeType: cleanMime || null, fileName: null };
+}
+
+async function downloadMediaAsBase64(chatJid, msgId, messageType, fallbackMime) {
+  const safeId = String(msgId).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `wacli-media-${safeId}-`));
+  const meta = guessMediaMeta(messageType, fallbackMime);
+  const targetFile = path.join(tmpDir, meta.fileName || "media.bin");
+
+  // Serializa com /send e sync --follow para evitar lock no /data/store
+  while (isSendingMessage) {
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  isSendingMessage = true;
+  const hadSyncFollow = Boolean(syncFollowProc) || Boolean(N8N_WEBHOOK_URL);
+  await stopSyncFollowAndWait();
+
+  try {
+    await execFileAsync(
+      "wacli",
+      ["media", "download", "--chat", chatJid, "--id", msgId, "--output", targetFile],
+      {
+        env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
+        timeout: 25000,
+      }
+    );
+
+    let filePath = targetFile;
+    if (!fs.existsSync(filePath)) {
+      const entries = fs.readdirSync(tmpDir);
+      if (entries.length === 0) return null;
+      filePath = path.join(tmpDir, entries[0]);
+    }
+
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size === 0 || stat.size > 10 * 1024 * 1024) {
+      console.warn(`[WACLI MEDIA] Arquivo inválido ou grande demais (${stat.size} bytes) para ${msgId}.`);
+      return null;
+    }
+
+    const buf = fs.readFileSync(filePath);
+    return {
+      base64: buf.toString("base64"),
+      mimeType: meta.mimeType,
+      fileName: path.basename(filePath),
+      size: stat.size,
+    };
+  } catch (err) {
+    const details = String(err?.stderr || err?.stdout || err?.message || "");
+    console.error(`[WACLI MEDIA ERROR] Falha ao baixar mídia ${msgId}:`, details.slice(0, 200));
+    return null;
+  } finally {
+    try {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    } catch {
+      // ignore
+    }
+    isSendingMessage = false;
+    if (hadSyncFollow && N8N_WEBHOOK_URL && authStatus === "connected") {
+      startSyncFollow();
+    }
+  }
+}
+
 async function pollAndForwardMessages() {
   if (!N8N_WEBHOOK_URL || authStatus !== "connected" || isPollingMessages || isSendingMessage) return;
   isPollingMessages = true;
@@ -796,15 +934,34 @@ async function pollAndForwardMessages() {
       );
       if (!rawFrom || rawFrom.endsWith("@g.us") || rawFrom === "status@broadcast") continue;
 
+      const messageType = detectMessageType(m);
+      const rawMime = String(m.MimeType || m.mimeType || m.Media?.MimeType || m.Media?.Mimetype || "");
       const text = String(
         m.Text || m.text || m.Body || m.body || m.Caption || m.caption || m.Media?.Caption || ""
       ).trim();
-      if (!text) continue;
+
+      // Ignora somente se for texto vazio sem mídia
+      if (!text && messageType === "conversation") continue;
 
       const senderCandidate = String(m.SenderJID || m.senderJid || m.Sender || m.sender || rawFrom);
       const numberSource = senderCandidate.includes("@s.whatsapp.net") ? senderCandidate : rawFrom;
       const number = numberSource.replace(/@.*/, "").replace(/\D/g, "");
       if (!number) continue;
+
+      let mediaBase64 = null;
+      let mimeType = null;
+      let fileName = null;
+      if (messageType === "audioMessage" || messageType === "imageMessage") {
+        const media = await downloadMediaAsBase64(rawFrom, id, messageType, rawMime);
+        if (media) {
+          mediaBase64 = media.base64;
+          mimeType = media.mimeType;
+          fileName = media.fileName;
+        } else if (!text) {
+          console.warn(`[WACLI WEBHOOK] Pulando ${messageType} ${id} sem base64 e sem legenda.`);
+          continue;
+        }
+      }
 
       const payload = {
         event: "message.received",
@@ -812,16 +969,20 @@ async function pollAndForwardMessages() {
         from: rawFrom,
         number,
         pushName: m.ChatName || m.chatName || m.pushName || m.PushName || m.senderName || "",
+        messageType,
         text,
+        mimeType,
+        fileName,
+        mediaBase64,
         timestamp: m.Timestamp || m.timestamp || new Date().toISOString(),
       };
 
-      console.log(`[WACLI WEBHOOK] Encaminhando mensagem ${id} de ${number} para N8N...`);
+      console.log(`[WACLI WEBHOOK] Encaminhando ${messageType} ${id} de ${number} para N8N...`);
       fetch(N8N_WEBHOOK_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(20000),
       })
         .then(async (res) => {
           if (!res.ok) {
