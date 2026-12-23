@@ -133,9 +133,63 @@ function authMiddleware(req, res, next) {
   next();
 }
 
+// Quebra mensagens longas em balões menores e naturais para WhatsApp
+function splitMessageHumanized(rawText, { forceSplit = false, maxChunk = 400, maxParts = 5 } = {}) {
+  const text = rawText.replace(/\r\n/g, "\n").trim();
+  if (!text) return [];
+
+  // Mensagens curtas (ex: códigos OTP do site) seguem em 1 único envio imediato
+  if (!forceSplit && text.length <= maxChunk) {
+    return [text];
+  }
+
+  // Separa primeiro por parágrafos (linha em branco)
+  const rawParagraphs = text
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  // Se algum parágrafo ainda for muito longo e tiver quebras simples (ex: lista), quebra por linha
+  // Nunca quebra URLs ou códigos Pix Copia e Cola no meio
+  const blocks = [];
+  for (const para of rawParagraphs) {
+    const looksLikeSingleToken = !/\s/.test(para) || /^000201\S{40,}/.test(para);
+    if (para.length > maxChunk * 1.4 && para.includes("\n") && !looksLikeSingleToken) {
+      const lines = para.split("\n").map((l) => l.trim()).filter(Boolean);
+      blocks.push(...lines);
+    } else {
+      blocks.push(para);
+    }
+  }
+
+  // Agrupa blocos consecutivos curtos até maxChunk
+  const chunks = [];
+  let current = "";
+  for (const block of blocks) {
+    if (!current) {
+      current = block;
+    } else if (current.length + 2 + block.length <= maxChunk) {
+      current = `${current}\n\n${block}`;
+    } else {
+      chunks.push(current);
+      current = block;
+    }
+  }
+  if (current) chunks.push(current);
+
+  // Limita a quantidade máxima de balões para evitar spam / rate limit
+  if (chunks.length > maxParts) {
+    const head = chunks.slice(0, maxParts - 1);
+    const tail = chunks.slice(maxParts - 1).join("\n\n");
+    return [...head, tail];
+  }
+
+  return chunks;
+}
+
 // Endpoint de Envio de Mensagens
 app.post("/send", authMiddleware, async (req, res) => {
-  const { to, message } = req.body;
+  const { to, message, split } = req.body;
   if (typeof to !== "string" || typeof message !== "string" || !message.trim() || message.length > 4096) {
     return res.status(400).json({ error: "Parâmetros 'to' e 'message' são obrigatórios." });
   }
@@ -145,6 +199,12 @@ app.post("/send", authMiddleware, async (req, res) => {
     return res.status(400).json({ error: "Número de WhatsApp inválido." });
   }
   const target = `${cleanPhone}@s.whatsapp.net`;
+
+  const parts = splitMessageHumanized(message, {
+    forceSplit: split === true,
+    maxChunk: 400,
+    maxParts: 5,
+  });
 
   const hadSyncFollow = Boolean(syncFollowProc);
   if (syncFollowProc) {
@@ -158,17 +218,30 @@ app.post("/send", authMiddleware, async (req, res) => {
   }
 
   try {
-    await execFileAsync(
-      "wacli", ["send", "text", "--to", target, "--message", message],
-      {
-        env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
-        timeout: 25000,
+    for (let i = 0; i < parts.length; i++) {
+      await execFileAsync(
+        "wacli", ["send", "text", "--to", target, "--message", parts[i]],
+        {
+          env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
+          timeout: 25000,
+        }
+      );
+
+      // Pausa humanizada entre balões quando houver mais de 1 parte
+      if (i < parts.length - 1) {
+        const delayMs = Math.min(2200, Math.max(1200, parts[i].length * 4));
+        await new Promise((r) => setTimeout(r, delayMs));
       }
-    );
+    }
+
+    if (parts.length > 1) {
+      console.log(`[WACLI SEND] Mensagem enviada em ${parts.length} partes humanizadas para ${cleanPhone}.`);
+    }
 
     return res.json({
       success: true,
       messageId: `WACLI-${Date.now()}`,
+      partsSent: parts.length,
     });
   } catch (err) {
     const details = String(err.stderr || err.stdout || "");
