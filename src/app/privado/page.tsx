@@ -6,6 +6,7 @@ import { Lock, ArrowLeft, ShieldCheck, RefreshCw, KeyRound, AlertCircle } from "
 import { CURATED_HOTELS, CuratedHotel } from "@/data/vellutoCatalog";
 import { AdminOmnibeesPanel } from "@/components/AdminOmnibeesPanel";
 import { AdminSitePopupPanel } from "@/components/AdminSitePopupPanel";
+import { AdminWhatsappWidgetPanel } from "@/components/AdminWhatsappWidgetPanel";
 import { ExtranetModal } from "@/components/ExtranetModal";
 import { CouncilGovernanceModal } from "@/components/CouncilGovernanceModal";
 import { PricingSimulatorDrawer } from "@/components/PricingSimulatorDrawer";
@@ -17,7 +18,7 @@ export default function PrivadoPage() {
   const [loginError, setLoginError] = useState<string | null>(null);
 
   const [hotelsCatalog, setHotelsCatalog] = useState<CuratedHotel[]>(CURATED_HOTELS);
-  const [adminTab, setAdminTab] = useState<"popup" | "hotelaria">("popup");
+  const [adminTab, setAdminTab] = useState<"popup" | "whatsapp" | "hotelaria">("popup");
   const [isExtranetModalOpen, setIsExtranetModalOpen] = useState<boolean>(false);
   const [isCouncilModalOpen, setIsCouncilModalOpen] = useState<boolean>(false);
   const [isPricingDrawerOpen, setIsPricingDrawerOpen] = useState<boolean>(false);
@@ -200,7 +201,7 @@ export default function PrivadoPage() {
         </button>
       </div>
 
-      <div className="bg-white border-b border-[#E5DEC9] px-4 sm:px-8 py-2.5 flex items-center gap-2">
+      <div className="bg-white border-b border-[#E5DEC9] px-4 sm:px-8 py-2.5 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setAdminTab("popup")}
@@ -211,6 +212,17 @@ export default function PrivadoPage() {
           }`}
         >
           Pop-up do Site
+        </button>
+        <button
+          type="button"
+          onClick={() => setAdminTab("whatsapp")}
+          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            adminTab === "whatsapp"
+              ? "bg-[#182026] text-white"
+              : "text-[#6B5B45] hover:bg-[#FAF7F2]"
+          }`}
+        >
+          Botão WhatsApp
         </button>
         <button
           type="button"
@@ -227,6 +239,8 @@ export default function PrivadoPage() {
 
       {adminTab === "popup" ? (
         <AdminSitePopupPanel />
+      ) : adminTab === "whatsapp" ? (
+        <AdminWhatsappWidgetPanel />
       ) : (
         <AdminOmnibeesPanel
           hotels={hotelsCatalog}
