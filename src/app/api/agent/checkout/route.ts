@@ -2,6 +2,22 @@ import { NextRequest, NextResponse } from "next/server";
 import { findBrazilHotelbedsCodes, searchHotelbedsAvailability } from "@/lib/hotelbeds";
 import { calculateVellutoPricing } from "@/lib/pricingEngine";
 import { getSyncExchangeRateToBRL } from "@/lib/currency";
+import { constantTimeEqual } from "@/lib/adminSession";
+import { checkIpRateLimit } from "@/lib/rateLimit";
+
+function isAuthorizedAgentRequest(request: NextRequest): boolean {
+  const expected = (
+    process.env.AGENT_API_SECRET ||
+    process.env.WACLI_API_KEY ||
+    process.env.WACLI_TOKEN ||
+    ""
+  ).trim();
+  if (!expected) return false;
+  const auth = request.headers.get("authorization") || "";
+  const match = auth.match(/^Bearer\s+(.+)$/i);
+  const supplied = match?.[1]?.trim() || request.headers.get("x-agent-api-key")?.trim() || "";
+  return Boolean(supplied) && supplied.length <= 512 && constantTimeEqual(supplied, expected);
+}
 
 function getMercadoPagoAccessToken(): string {
   const mode = (process.env.CHECKOUT_MODE || "").trim().toLowerCase();
@@ -208,6 +224,19 @@ async function createCheckoutProLink(input: {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isAuthorizedAgentRequest(request)) {
+    return NextResponse.json(
+      { ok: false, error: "Autorização necessária (Bearer AGENT_API_SECRET)." },
+      { status: 401, headers: { "Cache-Control": "private, no-store" } }
+    );
+  }
+  const rate = checkIpRateLimit(request, "agent-checkout", 10, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Limite de gerações de checkout atingido. Tente novamente em instantes." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds), "Cache-Control": "no-store" } }
+    );
+  }
   try {
     const body = await request.json();
 

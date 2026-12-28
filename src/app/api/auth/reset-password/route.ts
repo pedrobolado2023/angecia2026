@@ -3,9 +3,17 @@ import { customerSessionConfigured } from "@/lib/customerSession";
 import { getPostgresPool, issuePasswordResetCode, resetCustomerPassword } from "@/lib/postgres";
 import { sendWhatsAppVerificationCode } from "@/lib/wacliService";
 import { sendVerificationCodeEmail } from "@/lib/voucherEmail";
+import { checkIpRateLimit } from "@/lib/rateLimit";
 
 export async function POST(request: NextRequest) {
   const headers = { "Cache-Control": "private, no-store" };
+  const rate = checkIpRateLimit(request, "auth-reset-password", 8, 15 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Muitas tentativas de recuperação. Aguarde alguns minutos." },
+      { status: 429, headers: { ...headers, "Retry-After": String(rate.retryAfterSeconds) } }
+    );
+  }
   if (!customerSessionConfigured() || !getPostgresPool()) {
     return NextResponse.json({ ok: false, error: "Recuperação de senha temporariamente indisponível." }, { status: 503, headers });
   }

@@ -31,7 +31,14 @@ function enrichHotelsWithClubPricing(hotels: any[]) {
         memberPixPrice: p.pix.pixPrice,
         savingsVsBar: p.pix.savingsVsBar,
         savingsPercent: p.pix.savingsVsBarPercent,
-        creditCardInstallments: p.creditCard.installments,
+        creditCardInstallments: p.creditCard.installments.map(
+          ({ installments, totalCharged, installmentValue, isInterestFreeLabel }) => ({
+            installments,
+            totalCharged,
+            installmentValue,
+            isInterestFreeLabel,
+          })
+        ),
       };
     } catch {
       const pixPrice = Math.round(netRate * 1.15 * 100) / 100;
@@ -175,40 +182,9 @@ export async function GET(request: NextRequest) {
   }
 }
 
-export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json();
-    const {
-      checkIn = "2026-11-20",
-      checkOut = "2026-11-22",
-      destinationCode = "RIO",
-      hotelCodes,
-      occupancies,
-    } = body;
-
-    const result = await searchHotelbedsAvailability({
-      checkIn,
-      checkOut,
-      destinationCode,
-      hotelCodes,
-      occupancies,
-    });
-
-    const enrichedHotels = enrichHotelsWithClubPricing(result.hotels || []);
-
-    return NextResponse.json({
-      ok: result.ok,
-      isSimulation: result.isSimulation,
-      message: result.message,
-      checkIn: result.checkIn,
-      checkOut: result.checkOut,
-      total: result.total,
-      hotels: enrichedHotels,
-      contentIncomplete: result.contentIncomplete,
-    });
-  } catch (err: unknown) {
-    const msg =
-      err instanceof Error ? err.message : "Erro ao consultar Hotelbeds";
-    return NextResponse.json({ ok: false, error: msg }, { status: 500 });
-  }
+export async function POST() {
+  return NextResponse.json(
+    { ok: false, error: "Use GET /api/hotelbeds/availability com parâmetros validados." },
+    { status: 405, headers: { Allow: "GET", "Cache-Control": "no-store" } }
+  );
 }

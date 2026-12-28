@@ -1,4 +1,5 @@
 import { getPostgresPool } from "@/lib/postgres";
+import { sanitizePopupHtml } from "@/lib/htmlSanitizer";
 
 export type SitePopupMode = "off" | "custom_html" | "black_friday";
 
@@ -68,7 +69,7 @@ export function sanitizeSitePopupConfig(input: Partial<SitePopupConfig>): SitePo
     startsAt: normalizeDateInput(input.startsAt),
     endsAt: normalizeDateInput(input.endsAt),
     autoCloseSeconds,
-    htmlContent: typeof input.htmlContent === "string" ? input.htmlContent : "",
+    htmlContent: typeof input.htmlContent === "string" ? sanitizePopupHtml(input.htmlContent) : "",
     updatedAt: typeof input.updatedAt === "string" && input.updatedAt ? input.updatedAt : new Date().toISOString(),
   };
 }

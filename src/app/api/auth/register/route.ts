@@ -6,8 +6,16 @@ import { customerSessionConfigured, publicCustomer, setCustomerSession } from "@
 import { findCustomerInPostgres, getPostgresPool, saveCustomerToPostgres } from "@/lib/postgres";
 import { isValidCPF } from "@/lib/cpfValidator";
 import { sendMetaCapiEvent } from "@/lib/metaCapi";
+import { checkIpRateLimit } from "@/lib/rateLimit";
 
 export async function POST(request: NextRequest) {
+  const rate = checkIpRateLimit(request, "auth-register", 6, 15 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Muitas tentativas de cadastro. Aguarde alguns minutos e tente novamente." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds), "Cache-Control": "private, no-store" } }
+    );
+  }
   if (!customerSessionConfigured()) {
     return NextResponse.json({ ok: false, error: "Cadastro temporariamente indisponível." }, { status: 503 });
   }

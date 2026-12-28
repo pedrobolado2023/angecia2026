@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendMetaCapiEvent } from "@/lib/metaCapi";
+import { checkIpRateLimit } from "@/lib/rateLimit";
 
 const ALLOWED_EVENTS = new Set([
   "PageView",
@@ -18,6 +19,13 @@ function readClientIp(request: NextRequest): string | undefined {
 }
 
 export async function POST(request: NextRequest) {
+  const rate = checkIpRateLimit(request, "tracking-meta", 40, 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Muitas requisições." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds), "Cache-Control": "no-store" } }
+    );
+  }
   try {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") {

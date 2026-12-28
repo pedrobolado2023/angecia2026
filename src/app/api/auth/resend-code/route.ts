@@ -4,8 +4,16 @@ import { sendWhatsAppVerificationCode } from "@/lib/wacliService";
 import { sendVerificationCodeEmail } from "@/lib/voucherEmail";
 import { getPostgresPool, issuePostgresCode } from "@/lib/postgres";
 import { customerSessionConfigured } from "@/lib/customerSession";
+import { checkIpRateLimit } from "@/lib/rateLimit";
 
 export async function POST(request: NextRequest) {
+  const rate = checkIpRateLimit(request, "auth-resend-code", 5, 15 * 60_000);
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Aguarde alguns minutos antes de solicitar outro código." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds), "Cache-Control": "private, no-store" } }
+    );
+  }
   if (!customerSessionConfigured()) {
     return NextResponse.json({ ok: false, error: "Verificação temporariamente indisponível." }, { status: 503 });
   }

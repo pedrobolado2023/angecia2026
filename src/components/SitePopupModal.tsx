@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { X, Clock } from "lucide-react";
+import { sanitizePopupHtml } from "@/lib/htmlSanitizer";
 
 interface SitePopupModalProps {
   isOpen: boolean;
@@ -42,7 +43,9 @@ export function SitePopupModal({
     return () => clearInterval(interval);
   }, [isOpen, autoCloseSeconds, onClose]);
 
-  if (!isOpen || !htmlContent.trim()) return null;
+  const safeHtml = useMemo(() => sanitizePopupHtml(htmlContent), [htmlContent]);
+
+  if (!isOpen || !safeHtml) return null;
 
   return (
     <div
@@ -80,7 +83,7 @@ export function SitePopupModal({
               onClose();
             }
           }}
-          dangerouslySetInnerHTML={{ __html: htmlContent }}
+          dangerouslySetInnerHTML={{ __html: safeHtml }}
         />
       </div>
     </div>
