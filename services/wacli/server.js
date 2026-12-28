@@ -1,4 +1,5 @@
 const express = require("express");
+const crypto = require("crypto");
 const { spawn, exec, execFile } = require("child_process");
 const { promisify } = require("util");
 const fs = require("fs");
@@ -9,7 +10,8 @@ const QRCode = require("qrcode");
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 const app = express();
-app.use(express.json());
+app.disable("x-powered-by");
+app.use(express.json({ limit: "2mb" }));
 
 const PORT = process.env.PORT || 3001;
 const API_SECRET = process.env.WACLI_API_KEY || process.env.WACLI_TOKEN || "";
@@ -126,14 +128,52 @@ async function checkAuthStatus() {
   }
 }
 
-// Middleware de validação do Bearer Token
+function safeTokenEqual(supplied, expected) {
+  if (typeof supplied !== "string" || typeof expected !== "string" || !expected) return false;
+  const left = crypto.createHmac("sha256", "wacli-auth").update(supplied).digest();
+  const right = crypto.createHmac("sha256", "wacli-auth").update(expected).digest();
+  return crypto.timingSafeEqual(left, right);
+}
+
+// Middleware de validação do Bearer Token (API)
 function authMiddleware(req, res, next) {
   if (!API_SECRET) return res.status(503).json({ error: "Gateway sem credencial de envio configurada." });
-  const authHeader = req.headers.authorization;
-  if (!authHeader || authHeader !== `Bearer ${API_SECRET}`) {
+  const authHeader = String(req.headers.authorization || "");
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (!match || !safeTokenEqual(match[1].trim(), API_SECRET)) {
     return res.status(401).json({ error: "Unauthorized. Token WACLI inválido." });
   }
   next();
+}
+
+// Middleware para rotas administrativas (/qr, /api/qr, /pair, /reset, /status):
+// aceita Bearer Token OU HTTP Basic Auth (usuário qualquer, senha = WACLI_API_KEY)
+function adminUiAuthMiddleware(req, res, next) {
+  if (!API_SECRET) return res.status(503).send("Gateway sem WACLI_API_KEY configurada.");
+  const authHeader = String(req.headers.authorization || "");
+
+  const bearer = authHeader.match(/^Bearer\s+(.+)$/i);
+  if (bearer && safeTokenEqual(bearer[1].trim(), API_SECRET)) {
+    return next();
+  }
+
+  const basic = authHeader.match(/^Basic\s+(.+)$/i);
+  if (basic) {
+    try {
+      const decoded = Buffer.from(basic[1].trim(), "base64").toString("utf8");
+      const sep = decoded.indexOf(":");
+      const password = sep >= 0 ? decoded.slice(sep + 1) : decoded;
+      if (safeTokenEqual(password, API_SECRET)) {
+        return next();
+      }
+    } catch {
+      // ignore invalid base64
+    }
+  }
+
+  res.setHeader("WWW-Authenticate", 'Basic realm="Hospede Club WACLI Admin"');
+  res.setHeader("Cache-Control", "private, no-store");
+  return res.status(401).send("Acesso restrito. Informe qualquer usuário e a WACLI_API_KEY como senha.");
 }
 
 // Endpoint opcional para baixar mídia (áudio/imagem) em base64 sob demanda
@@ -306,8 +346,8 @@ app.post("/send", authMiddleware, async (req, res) => {
   }
 });
 
-// Endpoint JSON para polling dinâmico do QR Code no Frontend
-app.get("/api/qr", async (req, res) => {
+// Endpoint JSON para polling dinâmico do QR Code no Frontend (protegido)
+app.get("/api/qr", adminUiAuthMiddleware, async (req, res) => {
   const force = req.query.force === "true" || req.query.force === "1";
   const authInfo = await checkAuthStatus();
 
@@ -335,10 +375,10 @@ app.get("/api/qr", async (req, res) => {
   });
 });
 
-// Endpoint de Pareamento via Código de Telefone (8 dígitos no celular)
-app.post("/pair", async (req, res) => {
-  const rawPhone = (req.body.phone || "").replace(/\D/g, "");
-  if (!rawPhone || rawPhone.length < 10) {
+// Endpoint de Pareamento via Código de Telefone (8 dígitos no celular) (protegido)
+app.post("/pair", adminUiAuthMiddleware, async (req, res) => {
+  const rawPhone = String(req.body?.phone || "").replace(/\D/g, "");
+  if (!rawPhone || rawPhone.length < 10 || rawPhone.length > 15) {
     return res.status(400).json({
       error: "Informe um telefone válido com DDD (ex: 62993473656 ou 5562993473656)",
     });
@@ -350,8 +390,9 @@ app.post("/pair", async (req, res) => {
 
   try {
     console.log(`[WACLI PAIR] Solicitando pareamento por código para ${formattedPhone}...`);
-    const { stdout, stderr } = await execAsync(
-      `wacli auth --phone "${formattedPhone}"`,
+    const { stdout, stderr } = await execFileAsync(
+      "wacli",
+      ["auth", "--phone", formattedPhone],
       {
         env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
         timeout: 30000,
@@ -367,14 +408,14 @@ app.post("/pair", async (req, res) => {
   }
 });
 
-// Endpoint de Reset / Logout / Limpeza de Sessão
-app.get("/reset", async (req, res) => {
+// Endpoint de Reset / Logout / Limpeza de Sessão (protegido)
+app.get("/reset", adminUiAuthMiddleware, async (req, res) => {
   killActiveAuth();
   currentQrCode = null;
   authStatus = "initializing";
 
   try {
-    await execAsync("wacli auth logout", {
+    await execFileAsync("wacli", ["auth", "logout"], {
       env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
       timeout: 10000,
     }).catch(() => {});
@@ -386,8 +427,8 @@ app.get("/reset", async (req, res) => {
   res.redirect("/qr");
 });
 
-// Endpoint de Diagnóstico e Saúde
-app.get("/status", async (req, res) => {
+// Endpoint de Diagnóstico e Saúde (protegido)
+app.get("/status", adminUiAuthMiddleware, async (req, res) => {
   try {
     const authInfo = await checkAuthStatus();
     const versionCheck = await execAsync("wacli --version", {
@@ -409,8 +450,8 @@ app.get("/status", async (req, res) => {
   }
 });
 
-// Tela Web Simples & Elegante para Escanear o QR Code no Celular
-app.get("/qr", async (req, res) => {
+// Tela Web Simples & Elegante para Escanear o QR Code no Celular (protegida)
+app.get("/qr", adminUiAuthMiddleware, async (req, res) => {
   const authInfo = await checkAuthStatus();
   if (!authInfo.isAuthenticated && !currentQrCode && !activeAuthProc) {
     triggerAuth();
