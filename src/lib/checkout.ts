@@ -12,6 +12,7 @@ import { type CheckoutMode, type MercadoPagoPayment } from "./mercadopago";
 import { isValidCPF } from "./cpfValidator";
 import { hotelCancellationPolicy, resolveRoomCancellationPolicy, type BookingCancellationPolicy } from "./cancellationPolicy";
 import { sendBookingVoucherEmail } from "./voucherEmail";
+import { sendMetaCapiEvent } from "./metaCapi";
 
 export type CheckoutState = "quoted" | "paying" | "pending" | "rejected" | "confirming" | "confirmed" | "review";
 
@@ -358,6 +359,27 @@ export async function reconcileCheckoutPayment(payment: MercadoPagoPayment) {
     [claimed.id, saved?.success ? "confirmed" : "review", voucher || null, supplier.supplierRemarks || null, voucherDetails]
   );
   if (complete?.state === "confirmed" && complete.voucher) {
+    sendMetaCapiEvent({
+      eventName: "Purchase",
+      eventId: `purchase_${complete.id}`,
+      eventSourceUrl: "https://hospedeclub.com.br/",
+      userData: {
+        email: booking.primaryEmail,
+        phone: booking.primaryWhatsapp,
+        firstName: booking.primaryFirstName,
+        lastName: booking.primaryLastName,
+        externalId: booking.ownerMemberCode,
+      },
+      customData: {
+        currency: "BRL",
+        value: Number(booking.totalAmountBRL || 0),
+        content_type: "hotel",
+        content_ids: [String(booking.hotelId || "")].filter(Boolean),
+        content_name: booking.hotelName,
+        order_id: complete.id,
+        num_items: 1,
+      },
+    }).catch(() => {});
     await sendBookingVoucherEmail(complete).catch(() => {});
   }
   return complete;

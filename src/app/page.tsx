@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef, useCallback, useEffectEvent } from "react";
+import { trackMetaEvent } from "@/lib/metaTracking";
 import {
   HERO_SCENES,
   GEO_ORIGIN_PROFILES,
@@ -1144,8 +1145,16 @@ export default function HospedeClubApp() {
   };
 
   const handleExecuteHeroSearch = () => {
-    if (!heroSearchText.trim()) return handleOpenDestination(selectedCityId);
-    searchWithCurrentFilters(heroSearchText.trim());
+    const query = heroSearchText.trim();
+    if (!query) return handleOpenDestination(selectedCityId);
+    trackMetaEvent("Search", {
+      search_string: query,
+      content_category: "hotel_search",
+      check_in: checkInDate,
+      check_out: checkOutDate,
+      num_guests: totalGuestsCount,
+    });
+    searchWithCurrentFilters(query);
   };
 
   const handleExecuteHotelBarSearch = (overrideQuery?: string) => {
@@ -1209,6 +1218,13 @@ export default function HospedeClubApp() {
     setSelectedCityId(cityId);
     const matchedCity = DESTINATION_CITIES.find((c) => c.id === cityId);
     if (matchedCity) {
+      trackMetaEvent("Search", {
+        search_string: matchedCity.name,
+        content_category: "destination_search",
+        check_in: checkInDate,
+        check_out: checkOutDate,
+        num_guests: totalGuestsCount,
+      });
       syncCustomerActivityToBackend("SEARCH", {
         query: matchedCity.name,
         destinationName: `${matchedCity.name} (${matchedCity.stateCode})`,
@@ -1249,6 +1265,14 @@ export default function HospedeClubApp() {
     setHotelBarSearchText("");
     setActiveScreen("hotel");
     setMobileMenuOpen(false);
+    trackMetaEvent("ViewContent", {
+      content_type: "hotel",
+      content_ids: [hotel.hotelbedsCode || hotel.id],
+      content_name: hotel.name,
+      content_category: hotel.cityName,
+      currency: "BRL",
+      value: Number(hotel.rooms[0]?.netRate || hotel.netRate || 0),
+    });
     syncCustomerActivityToBackend("VIEW_HOTEL", {
       hotelId: hotel.id,
       hotelName: hotel.name,
@@ -1285,6 +1309,19 @@ export default function HospedeClubApp() {
       chosenRoom.mandatorySellingRate
     );
     const extraFees = (hotel.cleaningFee || 0) + (hotel.securityDeposit || 0);
+    const estimatedTotal = pricing.pix.pixPrice * nightsCount + extraFees;
+    trackMetaEvent(
+      "InitiateCheckout",
+      {
+        content_type: "hotel",
+        content_ids: [hotel.hotelbedsCode || hotel.id],
+        content_name: `${hotel.name} - ${chosenRoom.name}`,
+        currency: "BRL",
+        value: Number(estimatedTotal.toFixed(2)),
+        num_items: 1,
+      },
+      { mirrorCapi: true }
+    );
     syncCustomerActivityToBackend("CHECKOUT_INTENT", {
       hotelId: hotel.id,
       hotelName: hotel.name,
@@ -1401,6 +1438,27 @@ export default function HospedeClubApp() {
       setBookingSupplierRemarks(data.supplierRemarks || null);
       setPostgresSavedStatus(true);
       setWebhookStatusText("Pagamento aprovado e reserva confirmada.");
+      if (activeOrderId) {
+        const purchaseKey = `hc_meta_purchase_${activeOrderId}`;
+        try {
+          if (!sessionStorage.getItem(purchaseKey)) {
+            sessionStorage.setItem(purchaseKey, "1");
+            trackMetaEvent(
+              "Purchase",
+              {
+                content_type: "hotel",
+                content_name: data.stay?.hotelName || selectedHotel.name,
+                order_id: activeOrderId,
+                currency: "BRL",
+                num_items: 1,
+              },
+              { eventId: `purchase_${activeOrderId}`, mirrorCapi: false }
+            );
+          }
+        } catch {
+          // ignore storage errors
+        }
+      }
     } else if (state === "pending") {
       setWebhookStatusText("Aguardando a aprovação do pagamento. A reserva será confirmada após a aprovação.");
     } else if (state === "confirming") {
@@ -1489,6 +1547,34 @@ export default function HospedeClubApp() {
       const { orderId } = currentCheckoutQuote;
       setActiveOrderId(orderId);
       applyCheckoutStatus({ state: "paying" });
+      trackMetaEvent(
+        "AddPaymentInfo",
+        {
+          content_type: "hotel",
+          content_ids: [selectedHotel.hotelbedsCode || selectedHotel.id],
+          content_name: selectedHotel.name,
+          currency: "BRL",
+          value: Number(
+            (
+              paymentMethod === "pix"
+                ? activeRoomPricingTotal.pix.pixPrice
+                : activeRoomPricingTotal.creditCard.installments[selectedInstallments - 1]?.totalCharged ||
+                  activeRoomPricingTotal.pix.pixPrice
+            ) + villaExtraFeesTotal
+          ),
+          payment_method: paymentMethod === "pix" ? "pix" : "credit_card",
+        },
+        {
+          eventId: `add_pay_${orderId}`,
+          mirrorCapi: true,
+          userData: {
+            email: primaryEmail,
+            phone: primaryWhatsapp,
+            firstName: primaryFirstName,
+            lastName: primaryLastName,
+          },
+        }
+      );
       try { if (customerCheckoutStorageKey) sessionStorage.setItem(customerCheckoutStorageKey, orderId); } catch {}
       const res = await fetch("/api/bookings", {
         method: "POST", headers: { "Content-Type": "application/json" },

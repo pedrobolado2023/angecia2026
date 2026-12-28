@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { X } from "lucide-react";
+import { trackMetaEvent } from "@/lib/metaTracking";
 
 interface WhatsappWidgetPublicConfig {
   enabled: boolean;
@@ -114,7 +115,16 @@ export function FloatingWhatsAppWidget() {
       e.preventDefault();
       setUnconfiguredNotice(true);
       setTimeout(() => setUnconfiguredNotice(false), 3500);
+      return;
     }
+    trackMetaEvent(
+      "Lead",
+      {
+        content_name: "whatsapp_widget",
+        content_category: "whatsapp",
+      },
+      { mirrorCapi: true }
+    );
   };
 
   return (

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { FloatingWhatsAppWidget } from "@/components/FloatingWhatsAppWidget";
+import { MetaPixelProvider } from "@/components/MetaPixelProvider";
 
 const siteUrl = "https://hospedeclub.q-aura.com.br";
 const ogImageUrl =
@@ -119,6 +120,7 @@ export default function RootLayout({
         />
       </head>
       <body className="bg-alabaster text-charcoal antialiased selection:bg-champagne selection:text-obsidian">
+        <MetaPixelProvider />
         {children}
         <FloatingWhatsAppWidget />
       </body>

@@ -5,6 +5,7 @@ import { sendVerificationCodeEmail, sendWelcomeMemberEmail } from "@/lib/voucher
 import { customerSessionConfigured, publicCustomer, setCustomerSession } from "@/lib/customerSession";
 import { findCustomerInPostgres, getPostgresPool, saveCustomerToPostgres } from "@/lib/postgres";
 import { isValidCPF } from "@/lib/cpfValidator";
+import { sendMetaCapiEvent } from "@/lib/metaCapi";
 
 export async function POST(request: NextRequest) {
   if (!customerSessionConfigured()) {
@@ -113,6 +114,30 @@ export async function POST(request: NextRequest) {
     }
 
     if (autoVerify) {
+      sendMetaCapiEvent({
+        eventName: "Lead",
+        eventId:
+          typeof body.metaEventId === "string" && body.metaEventId.trim()
+            ? body.metaEventId.trim().slice(0, 128)
+            : `lead_reg_${customer.id}`,
+        eventSourceUrl: request.headers.get("referer") || undefined,
+        userData: {
+          email: customer.email,
+          phone: customer.whatsapp,
+          firstName: customer.fullName.split(/\s+/)[0],
+          lastName: customer.fullName.split(/\s+/).slice(1).join(" "),
+          externalId: customer.id,
+          country: isBrazil ? "br" : undefined,
+          clientIpAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip")?.trim(),
+          clientUserAgent: request.headers.get("user-agent") || undefined,
+          fbc: body.metaAttribution?.fbc || request.cookies.get("_fbc")?.value,
+          fbp: body.metaAttribution?.fbp || request.cookies.get("_fbp")?.value,
+        },
+        customData: {
+          content_name: "member_registration",
+          content_category: "signup",
+        },
+      }).catch(() => {});
       await sendWelcomeMemberEmail({
         to: customer.email,
         customerName: customer.fullName,
@@ -150,6 +175,30 @@ export async function POST(request: NextRequest) {
           : emailOk
             ? "Enviamos seu código de 6 dígitos para o seu e-mail. Confirme o código para entrar."
             : "Cadastro pendente de confirmação. Não foi possível enviar o código agora. Solicite o reenvio.";
+    sendMetaCapiEvent({
+      eventName: "Lead",
+      eventId:
+        typeof body.metaEventId === "string" && body.metaEventId.trim()
+          ? body.metaEventId.trim().slice(0, 128)
+          : `lead_reg_${customer.id}`,
+      eventSourceUrl: request.headers.get("referer") || undefined,
+      userData: {
+        email: customer.email,
+        phone: customer.whatsapp,
+        firstName: customer.fullName.split(/\s+/)[0],
+        lastName: customer.fullName.split(/\s+/).slice(1).join(" "),
+        externalId: customer.id,
+        country: isBrazil ? "br" : undefined,
+        clientIpAddress: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip")?.trim(),
+        clientUserAgent: request.headers.get("user-agent") || undefined,
+        fbc: body.metaAttribution?.fbc || request.cookies.get("_fbc")?.value,
+        fbp: body.metaAttribution?.fbp || request.cookies.get("_fbp")?.value,
+      },
+      customData: {
+        content_name: "member_registration",
+        content_category: "signup",
+      },
+    }).catch(() => {});
     return NextResponse.json({
       ok: true,
       customerId: customer.id,

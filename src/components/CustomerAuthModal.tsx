@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { createMetaEventId, getMetaAttribution, trackMetaEvent } from "@/lib/metaTracking";
 import {
   X,
   Lock,
@@ -232,6 +233,9 @@ export function CustomerAuthModal({
 
     setIsLoading(true);
 
+    const metaEventId = createMetaEventId("lead_reg");
+    const metaAttribution = getMetaAttribution();
+
     try {
       const res = await fetch("/api/auth/register", {
         method: "POST",
@@ -243,6 +247,8 @@ export function CustomerAuthModal({
           cpf,
           email,
           password: password || undefined,
+          metaEventId,
+          metaAttribution,
           address: {
             cep,
             street,
@@ -262,6 +268,16 @@ export function CustomerAuthModal({
         setIsLoading(false);
         return;
       }
+
+      // Dispara Lead no browser com o mesmo event_id enviado pela CAPI no servidor (deduplicação)
+      trackMetaEvent(
+        "Lead",
+        {
+          content_name: "member_registration",
+          content_category: "signup",
+        },
+        { eventId: metaEventId, mirrorCapi: false }
+      );
 
       if (data.customer) {
         onAuthSuccess(data.customer);
