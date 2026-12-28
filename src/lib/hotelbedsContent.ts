@@ -2,6 +2,23 @@ import { getHotelbedsConfig, generateHotelbedsSignature, type HotelbedsConfig } 
 import type { HotelbedsContentData } from "./hotelbeds";
 import { CATALOG_MAX_AGE_MS, catalogDatabase, hotelbedsCatalogScope, normalizeHotelCatalogText, readHotelCatalog, saveHotelCatalogBatch, searchStoredBrazilHotels } from "./hotelbedsCatalogStore";
 
+const GIATA_BASE_URL = "https://photos.hotelbeds.com/giata/";
+const GIATA_SIZE_PREFIX = /^(small|medium|standard|bigger|xl|xxl|original)\//i;
+
+/**
+ * Converte URLs padrão da Hotelbeds GIATA (miniatura ~320px) para alta resolução (`bigger/`, 800px).
+ * Seguro para URLs já armazenadas em cache no PostgreSQL e não altera URLs de outros domínios.
+ */
+export function upgradeHotelbedsImageUrl(url?: string): string | undefined {
+  if (!url || typeof url !== "string") return url;
+  const clean = url.split("?")[0].trim();
+  if (!clean.startsWith(GIATA_BASE_URL)) return url;
+  const relPath = clean.slice(GIATA_BASE_URL.length).replace(/^\/+/, "");
+  if (!relPath || !/^[\w/-]+\.[a-z0-9]+$/i.test(relPath)) return clean;
+  if (GIATA_SIZE_PREFIX.test(relPath)) return `${GIATA_BASE_URL}${relPath}`;
+  return `${GIATA_BASE_URL}bigger/${relPath}`;
+}
+
 export function normalizeHotelbedsContent(h: any): HotelbedsContentData {
   const rawImages = h.images || [];
   const genImages: string[] = [];
@@ -16,7 +33,7 @@ export function normalizeHotelbedsContent(h: any): HotelbedsContentData {
     // Limpa timestamps duplicados após '?' que alguns registros trazem
     const cleanPath = String(img.path).split("?")[0].trim();
     if (!/^[\w/-]+\.[a-z0-9]+$/i.test(cleanPath)) continue;
-    const fullUrl = `https://photos.hotelbeds.com/giata/${cleanPath}`;
+    const fullUrl = upgradeHotelbedsImageUrl(`https://photos.hotelbeds.com/giata/${cleanPath}`)!;
     allImages.push(fullUrl);
 
     if (img.imageTypeCode === "GEN") {

@@ -1,5 +1,5 @@
 import { getHotelbedsConfig, generateHotelbedsSignature } from "./hotelbedsConfig";
-import { fetchHotelbedsContent, getCachedHotelbedsContent } from "./hotelbedsContent";
+import { fetchHotelbedsContent, getCachedHotelbedsContent, upgradeHotelbedsImageUrl } from "./hotelbedsContent";
 import { translateHotelbedsRoomName } from "./hotelbedsRoomName";
 import { fetchLiveExchangeRates } from "./currency";
 import { signHotelbedsOffer } from "./hotelbedsOffer";
@@ -381,8 +381,8 @@ export async function searchHotelbedsAvailability(params: {
         originalCurrency: rawCurrency,
         originalMinRate: rawMinRate,
         fxRateToBRL: fxRate,
-        heroImage: content?.heroImage,
-        gallery: content?.gallery || [],
+        heroImage: upgradeHotelbedsImageUrl(content?.heroImage),
+        gallery: (content?.gallery || []).map((img) => upgradeHotelbedsImageUrl(img) || img),
         description: content?.description,
         address: content?.address,
         postalCode: content?.postalCode,
@@ -395,7 +395,11 @@ export async function searchHotelbedsAvailability(params: {
           .filter((item) => (!item.from || item.from <= params.checkOut) && (!item.to || item.to >= params.checkIn))
           .map((item) => item.text),
         rooms: (h.rooms || []).map((r: any) => {
-          const resolvedRoomImages = [...new Set(content?.roomImages?.[r.code] || [])];
+          const resolvedRoomImages = [
+            ...new Set(
+              (content?.roomImages?.[r.code] || []).map((img) => upgradeHotelbedsImageUrl(img) || img)
+            ),
+          ];
           const roomHeroImage = resolvedRoomImages[0];
 
           return {
