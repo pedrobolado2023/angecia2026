@@ -19,6 +19,8 @@ export default function PrivadoPage() {
 
   const [hotelsCatalog, setHotelsCatalog] = useState<CuratedHotel[]>(CURATED_HOTELS);
   const [adminTab, setAdminTab] = useState<"popup" | "whatsapp" | "hotelaria">("popup");
+  const [siteMode, setSiteMode] = useState<"landing" | "ota">("landing");
+  const [isSavingSiteMode, setIsSavingSiteMode] = useState<boolean>(false);
   const [isExtranetModalOpen, setIsExtranetModalOpen] = useState<boolean>(false);
   const [isCouncilModalOpen, setIsCouncilModalOpen] = useState<boolean>(false);
   const [isPricingDrawerOpen, setIsPricingDrawerOpen] = useState<boolean>(false);
@@ -40,6 +42,36 @@ export default function PrivadoPage() {
     }
     checkAdminAuth();
   }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    fetch("/api/admin/site-mode", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.config?.mode === "ota" || data?.config?.mode === "landing") {
+          setSiteMode(data.config.mode);
+        }
+      })
+      .catch(() => {});
+  }, [isAuthenticated]);
+
+  const handleToggleSiteMode = async (nextMode: "landing" | "ota") => {
+    if (isSavingSiteMode || nextMode === siteMode) return;
+    setIsSavingSiteMode(true);
+    try {
+      const res = await fetch("/api/admin/site-mode", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: nextMode }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.config?.mode) setSiteMode(data.config.mode);
+      }
+    } finally {
+      setIsSavingSiteMode(false);
+    }
+  };
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -201,40 +233,73 @@ export default function PrivadoPage() {
         </button>
       </div>
 
-      <div className="bg-white border-b border-[#E5DEC9] px-4 sm:px-8 py-2.5 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setAdminTab("popup")}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-            adminTab === "popup"
-              ? "bg-[#182026] text-white"
-              : "text-[#6B5B45] hover:bg-[#FAF7F2]"
-          }`}
-        >
-          Pop-up do Site
-        </button>
-        <button
-          type="button"
-          onClick={() => setAdminTab("whatsapp")}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-            adminTab === "whatsapp"
-              ? "bg-[#182026] text-white"
-              : "text-[#6B5B45] hover:bg-[#FAF7F2]"
-          }`}
-        >
-          Botão WhatsApp
-        </button>
-        <button
-          type="button"
-          onClick={() => setAdminTab("hotelaria")}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-            adminTab === "hotelaria"
-              ? "bg-[#182026] text-white"
-              : "text-[#6B5B45] hover:bg-[#FAF7F2]"
-          }`}
-        >
-          Gestão &amp; Extranet
-        </button>
+      <div className="bg-white border-b border-[#E5DEC9] px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAdminTab("popup")}
+            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              adminTab === "popup"
+                ? "bg-[#182026] text-white"
+                : "text-[#6B5B45] hover:bg-[#FAF7F2]"
+            }`}
+          >
+            Pop-up do Site
+          </button>
+          <button
+            type="button"
+            onClick={() => setAdminTab("whatsapp")}
+            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              adminTab === "whatsapp"
+                ? "bg-[#182026] text-white"
+                : "text-[#6B5B45] hover:bg-[#FAF7F2]"
+            }`}
+          >
+            Botão WhatsApp
+          </button>
+          <button
+            type="button"
+            onClick={() => setAdminTab("hotelaria")}
+            className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+              adminTab === "hotelaria"
+                ? "bg-[#182026] text-white"
+                : "text-[#6B5B45] hover:bg-[#FAF7F2]"
+            }`}
+          >
+            Gestão &amp; Extranet
+          </button>
+        </div>
+
+        {/* Seletor 1-clique entre Landing Page e Buscador OTA (Standby) */}
+        <div className="flex items-center gap-2 text-xs bg-[#FAF7F2] border border-[#E5DEC9] rounded-xl px-2.5 py-1.5">
+          <span className="text-[11px] font-semibold text-[#7A541C] hidden sm:inline">
+            Página inicial:
+          </span>
+          <button
+            type="button"
+            disabled={isSavingSiteMode}
+            onClick={() => handleToggleSiteMode("landing")}
+            className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+              siteMode === "landing"
+                ? "bg-[#0F5257] text-white shadow-2xs"
+                : "text-[#5C646B] hover:text-[#182026]"
+            }`}
+          >
+            Landing Page (WhatsApp)
+          </button>
+          <button
+            type="button"
+            disabled={isSavingSiteMode}
+            onClick={() => handleToggleSiteMode("ota")}
+            className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer disabled:opacity-60 ${
+              siteMode === "ota"
+                ? "bg-[#B8863B] text-white shadow-2xs"
+                : "text-[#5C646B] hover:text-[#182026]"
+            }`}
+          >
+            Buscador OTA (Standby)
+          </button>
+        </div>
       </div>
 
       {adminTab === "popup" ? (
