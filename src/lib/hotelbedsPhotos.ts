@@ -4,7 +4,10 @@ export async function prepareHotelbedsPhotos(
   signal: AbortSignal
 ): Promise<Set<string>> {
   const queue = [...new Set(urls.filter((url): url is string =>
-    typeof url === "string" && url.startsWith("https://photos.hotelbeds.com/giata/")
+    typeof url === "string" && (
+      url.startsWith("https://photos.hotelbeds.com/giata/") ||
+      url.startsWith("https://cdn.worldota.net/")
+    )
   ))];
   const loaded = new Set<string>();
   let next = 0;

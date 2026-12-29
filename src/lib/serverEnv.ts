@@ -20,6 +20,11 @@ export interface ServerOmnibeesConfig {
   hotelbedsSecret: string;
   hotelbedsEnvironment: "test" | "production";
   hotelbedsEndpointUrl: string;
+  hotelSupplierProvider: "hotelbeds" | "ratehawk" | "both";
+  ratehawkEnvironment: "sandbox" | "production";
+  ratehawkEndpointUrl: string;
+  ratehawkKeyId: string;
+  ratehawkApiKey: string;
   staysnetApiUrl: string;
   staysnetClientId: string;
   staysnetClientSecret: string;
@@ -62,6 +67,20 @@ export function getServerOmnibeesConfig(): ServerOmnibeesConfig {
       (process.env.HOTELBEDS_ENVIRONMENT === "production"
         ? "https://api.hotelbeds.com"
         : "https://api.test.hotelbeds.com"),
+    hotelSupplierProvider:
+      process.env.HOTEL_SUPPLIER_PROVIDER === "ratehawk" ||
+      process.env.HOTEL_SUPPLIER_PROVIDER === "both"
+        ? process.env.HOTEL_SUPPLIER_PROVIDER
+        : "hotelbeds",
+    ratehawkEnvironment:
+      process.env.RATEHAWK_ENVIRONMENT === "production" ? "production" : "sandbox",
+    ratehawkEndpointUrl:
+      process.env.RATEHAWK_ENDPOINT_URL ||
+      (process.env.RATEHAWK_ENVIRONMENT === "production"
+        ? "https://api.ratehawk.com"
+        : "https://api-sandbox.ratehawk.com"),
+    ratehawkKeyId: process.env.RATEHAWK_KEY_ID || "",
+    ratehawkApiKey: process.env.RATEHAWK_API_KEY || "",
     staysnetApiUrl: process.env.STAYSNET_API_URL || "",
     staysnetClientId: process.env.STAYSNET_CLIENT_ID || "",
     staysnetClientSecret: process.env.STAYSNET_CLIENT_SECRET || "",
@@ -176,6 +195,30 @@ export function getMaskedEnvStatusForAdmin() {
       channel: "Canal 01B: Hotelbeds APItude",
       rawValue: cfg.hotelbedsEndpointUrl,
       isSecret: false,
+    },
+    {
+      envName: "HOTEL_SUPPLIER_PROVIDER",
+      channel: "Canal 01C: RateHawk / ETG v3",
+      rawValue: cfg.hotelSupplierProvider,
+      isSecret: false,
+    },
+    {
+      envName: "RATEHAWK_ENVIRONMENT",
+      channel: "Canal 01C: RateHawk / ETG v3",
+      rawValue: cfg.ratehawkEnvironment,
+      isSecret: false,
+    },
+    {
+      envName: "RATEHAWK_KEY_ID",
+      channel: "Canal 01C: RateHawk / ETG v3",
+      rawValue: cfg.ratehawkKeyId,
+      isSecret: true,
+    },
+    {
+      envName: "RATEHAWK_API_KEY",
+      channel: "Canal 01C: RateHawk / ETG v3",
+      rawValue: cfg.ratehawkApiKey,
+      isSecret: true,
     },
     {
       envName: "STAYSNET_CLIENT_ID",

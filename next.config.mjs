@@ -12,6 +12,10 @@ const nextConfig = {
         protocol: 'https',
         hostname: 'photos.hotelbeds.com',
       },
+      {
+        protocol: 'https',
+        hostname: 'cdn.worldota.net',
+      },
     ],
   },
   async headers() {
@@ -49,7 +53,7 @@ const nextConfig = {
               "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://connect.facebook.net https://sdk.mercadopago.com https://http2.mlstatic.com https://static.cloudflareinsights.com",
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' data: https://fonts.gstatic.com",
-              "img-src 'self' data: blob: https://photos.hotelbeds.com https://images.unsplash.com https://www.facebook.com https://*.mercadopago.com https://*.mlstatic.com",
+              "img-src 'self' data: blob: https://photos.hotelbeds.com https://cdn.worldota.net https://images.unsplash.com https://www.facebook.com https://*.mercadopago.com https://*.mlstatic.com",
               "connect-src 'self' https://api.mercadopago.com https://sdk.mercadopago.com https://events.mercadopago.com https://www.facebook.com https://connect.facebook.net https://graph.facebook.com https://cloudflareinsights.com https://viacep.com.br",
               "frame-src 'self' https://www.mercadopago.com.br https://*.mercadopago.com https://*.mercadolibre.com",
             ].join('; '),

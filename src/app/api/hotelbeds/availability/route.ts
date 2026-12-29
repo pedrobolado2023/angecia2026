@@ -1,6 +1,7 @@
 import { validGuestAges } from "@/lib/guestAges";
 import { NextRequest, NextResponse } from "next/server";
 import { findBrazilHotelbedsCodes, searchHotelbedsAvailability } from "@/lib/hotelbeds";
+import { getRateHawkConfig, searchRateHawkAvailability } from "@/lib/ratehawk";
 import { calculateVellutoPricing } from "@/lib/pricingEngine";
 import { getSyncExchangeRateToBRL } from "@/lib/currency";
 
@@ -104,13 +105,53 @@ export async function GET(request: NextRequest) {
     const property = (searchParams.get("property") || "").trim().slice(0, 120);
     const forceRefresh = searchParams.get("refresh") === "true";
 
-    const cacheKey = JSON.stringify([destinationCode.toUpperCase(), checkIn, checkOut, adults, children, infants, childAges, infantAges, hotelCodes, property]);
+    const providerParam = (searchParams.get("provider") || process.env.HOTEL_SUPPLIER_PROVIDER || "hotelbeds").trim().toLowerCase();
+    const activeProvider =
+      providerParam === "ratehawk" || providerParam === "both" ? providerParam : "hotelbeds";
+
+    const cacheKey = JSON.stringify([activeProvider, destinationCode.toUpperCase(), checkIn, checkOut, adults, children, infants, childAges, infantAges, hotelCodes, property]);
     const cached = availabilityMemoryCache.get(cacheKey);
     const now = Date.now();
 
     // Retorna do cache se estiver dentro do TTL e não for um refresh forçado
     if (!forceRefresh && cached && now - cached.timestamp < AVAILABILITY_CACHE_TTL_MS) {
       return NextResponse.json(cached.payload);
+    }
+
+    // Modo RateHawk exclusivo (Hotelbeds permanece intacta para ativar futuramente)
+    if (activeProvider === "ratehawk" && getRateHawkConfig().configured) {
+      const rhChildrenAges = [
+        ...(childAges.length ? childAges : Array.from({ length: children }, () => 8)),
+        ...(infantAges.length ? infantAges : Array.from({ length: infants }, () => 1)),
+      ];
+      const rhResult = await searchRateHawkAvailability({
+        checkIn,
+        checkOut,
+        destinationQuery: destinationCode,
+        property: property || undefined,
+        guests: [{ adults, children: rhChildrenAges }],
+        limit: 30,
+      });
+      const enrichedRh = enrichHotelsWithClubPricing(rhResult.hotels || []);
+      const rhPayload = {
+        ok: rhResult.ok,
+        provider: "ratehawk",
+        isSimulation: rhResult.environment === "sandbox",
+        message: rhResult.message,
+        checkIn: rhResult.checkIn,
+        checkOut: rhResult.checkOut,
+        total: rhResult.total,
+        hotels: enrichedRh,
+        contentIncomplete: false,
+      };
+      if (rhResult.ok) {
+        if (availabilityMemoryCache.size >= 256) {
+          const oldest = availabilityMemoryCache.keys().next().value;
+          if (oldest !== undefined) availabilityMemoryCache.delete(oldest);
+        }
+        availabilityMemoryCache.set(cacheKey, { timestamp: Date.now(), payload: rhPayload });
+      }
+      return NextResponse.json(rhPayload, { status: rhResult.ok ? 200 : 502 });
     }
 
     const options = {
@@ -154,7 +195,26 @@ export async function GET(request: NextRequest) {
       result = await searchHotelbedsAvailability(options);
     }
 
-    const enrichedHotels = enrichHotelsWithClubPricing(result.hotels || []);
+    let mergedHotels = result.hotels || [];
+    if (activeProvider === "both" && getRateHawkConfig().configured) {
+      const rhChildrenAges = [
+        ...(childAges.length ? childAges : Array.from({ length: children }, () => 8)),
+        ...(infantAges.length ? infantAges : Array.from({ length: infants }, () => 1)),
+      ];
+      const rhResult = await searchRateHawkAvailability({
+        checkIn,
+        checkOut,
+        destinationQuery: destinationCode,
+        property: property || undefined,
+        guests: [{ adults, children: rhChildrenAges }],
+        limit: 20,
+      }).catch(() => null);
+      if (rhResult?.ok && rhResult.hotels.length > 0) {
+        mergedHotels = [...mergedHotels, ...(rhResult.hotels as any[])];
+      }
+    }
+
+    const enrichedHotels = enrichHotelsWithClubPricing(mergedHotels);
 
     const responsePayload = {
       ok: result.ok,
