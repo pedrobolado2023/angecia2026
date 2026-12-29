@@ -16,7 +16,7 @@ import { BlackFridayModal } from "@/components/BlackFridayModal";
 import { trackMetaEvent } from "@/lib/metaTracking";
 
 const HERO_IMAGE =
-  "https://images.unsplash.com/photo-1582719508461-905c673771fd?auto=format&fit=crop&w=2000&q=85";
+  "https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=2000&q=85";
 
 const EDITORIAL_TOP_DESTINATIONS = [
   {
@@ -271,12 +271,13 @@ export function HospedeClubLandingPage() {
           alt="Piscina de borda infinita em hotel de alto padrão"
           className="absolute inset-0 w-full h-full object-cover object-center scale-[1.01]"
         />
-        {/* Gradiente editorial sutil para máxima legibilidade sem artificialismo */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#0E1311]/55 via-[#0E1311]/25 to-[#0E1311]/75" />
+        {/* Gradiente editorial focado na leitura à esquerda e na barra inferior, preservando a luz do mar */}
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0B151B]/75 via-[#0B151B]/35 to-[#0B151B]/10" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0B151B]/45 via-transparent to-[#0B151B]/75" />
 
         {/* Cabeçalho minimalista integrado ao hero */}
         <header className="relative z-20 w-full border-b border-white/15">
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 h-20 flex items-center justify-between gap-4">
+          <div className="max-w-[1320px] mx-auto px-5 sm:px-8 lg:px-12 h-20 flex items-center justify-between gap-4">
             <Link
               href="/"
               className="font-serif text-lg sm:text-[21px] tracking-[0.22em] uppercase text-white font-medium"
@@ -308,14 +309,13 @@ export function HospedeClubLandingPage() {
         </header>
 
         {/* Chamada editorial + Barra arquitetônica de orçamento */}
-        <div className="relative z-10 w-full max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 pt-16 sm:pt-24 pb-10 sm:pb-14">
-          <div className="max-w-3xl mb-10 sm:mb-14">
-            <h1 className="font-serif text-4xl sm:text-6xl lg:text-[72px] font-medium text-white leading-[1.04] tracking-[-0.015em]">
-              Viva o extraordinário.
-              <br />
-              Reserve com o Hóspede Club.
+        <div className="relative z-10 w-full max-w-[1320px] mx-auto px-5 sm:px-8 lg:px-12 pt-16 sm:pt-24 pb-10 sm:pb-14">
+          <div className="max-w-5xl mb-10 sm:mb-14">
+            <h1 className="font-serif text-[38px] sm:text-5xl lg:text-[62px] xl:text-[68px] font-medium text-white leading-[1.06] tracking-[-0.015em] drop-shadow-[0_2px_18px_rgba(0,0,0,0.28)]">
+              <span className="block">Viva o extraordinário.</span>
+              <span className="block sm:whitespace-nowrap">Reserve com o Hóspede Club.</span>
             </h1>
-            <p className="mt-5 text-[15px] sm:text-[18px] text-white/92 font-normal leading-relaxed max-w-xl">
+            <p className="mt-5 text-[15px] sm:text-[18px] text-white/95 font-normal leading-relaxed max-w-xl drop-shadow-[0_1px_10px_rgba(0,0,0,0.3)]">
               Hotéis 4 e 5 estrelas com descontos de até 25%.
               <br />
               Chame no WhatsApp e garanta sua tarifa.
@@ -329,7 +329,7 @@ export function HospedeClubLandingPage() {
           >
             <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-[#E6E1D7]">
               {/* Destino ou Hotel */}
-              <div className="md:col-span-4 px-5 py-4 flex flex-col justify-center">
+              <div className="md:col-span-3 px-5 py-4 flex flex-col justify-center">
                 <label
                   htmlFor="hc-destination"
                   className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7A7469] mb-1"
@@ -426,12 +426,12 @@ export function HospedeClubLandingPage() {
               </div>
 
               {/* Botão CTA principal */}
-              <div className="md:col-span-2 p-2 flex items-stretch">
+              <div className="md:col-span-3 p-2 flex items-stretch">
                 <button
                   type="submit"
-                  className="w-full bg-[#1B2620] hover:bg-[#111814] text-white text-[13px] font-medium tracking-[0.02em] px-4 py-3.5 rounded-[2px] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full bg-[#1B2620] hover:bg-[#111814] text-white text-[13.5px] font-medium tracking-[0.02em] px-5 py-3.5 rounded-[2px] transition-colors flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer"
                 >
-                  <span>Pedir orçamento</span>
+                  <span>Pedir orçamento no WhatsApp</span>
                   <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                 </button>
               </div>
