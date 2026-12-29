@@ -18,6 +18,19 @@ function readClientIp(request: NextRequest): string | undefined {
   return request.headers.get("x-real-ip")?.trim() || undefined;
 }
 
+export async function GET() {
+  const pixelId = (
+    process.env.META_PIXEL_ID ||
+    process.env.NEXT_PUBLIC_META_PIXEL_ID ||
+    ""
+  ).trim();
+  const safeId = /^\d{5,30}$/.test(pixelId) ? pixelId : "";
+  return NextResponse.json(
+    { pixelId: safeId },
+    { headers: { "Cache-Control": "public, max-age=300" } }
+  );
+}
+
 export async function POST(request: NextRequest) {
   const rate = checkIpRateLimit(request, "tracking-meta", 40, 60_000);
   if (!rate.allowed) {
