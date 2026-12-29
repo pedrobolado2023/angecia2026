@@ -158,7 +158,14 @@ async function createCheckoutProLink(input: {
   const firstName = nameParts[0] || "Cliente";
   const lastName = nameParts.slice(1).join(" ") || "HospedeClub";
   const cleanCpf = input.payerCpf.replace(/\D/g, "");
-  const cleanPhone = input.payerPhone.replace(/\D/g, "");
+  const cleanPhoneRaw = input.payerPhone.replace(/\D/g, "");
+  const nationalPhone =
+    cleanPhoneRaw.startsWith("55") && cleanPhoneRaw.length >= 12
+      ? cleanPhoneRaw.slice(2)
+      : cleanPhoneRaw;
+  const isTestMode =
+    (process.env.CHECKOUT_MODE || "").trim().toLowerCase() === "test" ||
+    accessToken.startsWith("TEST-");
 
   const excludedPaymentTypes =
     input.paymentMethod === "card"
@@ -179,10 +186,10 @@ async function createCheckoutProLink(input: {
     payer: {
       name: firstName,
       surname: lastName,
-      email: input.payerEmail,
-      identification: { type: "CPF", number: cleanCpf },
-      ...(cleanPhone.length >= 10
-        ? { phone: { area_code: cleanPhone.slice(-11, -9), number: cleanPhone.slice(-9) } }
+      email: isTestMode ? `comprador_${Date.now()}@testuser.com` : input.payerEmail,
+      ...(isTestMode ? {} : { identification: { type: "CPF", number: cleanCpf } }),
+      ...(nationalPhone.length >= 10
+        ? { phone: { area_code: nationalPhone.slice(0, 2), number: nationalPhone.slice(2) } }
         : {}),
     },
     payment_methods: {
@@ -218,10 +225,6 @@ async function createCheckoutProLink(input: {
         message: data?.message || "Erro ao criar link no Mercado Pago.",
       };
     }
-
-    const isTestMode =
-      (process.env.CHECKOUT_MODE || "").trim().toLowerCase() === "test" ||
-      accessToken.startsWith("TEST-");
 
     return {
       ok: true,
