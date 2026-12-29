@@ -219,11 +219,19 @@ async function createCheckoutProLink(input: {
       };
     }
 
+    const isTestMode =
+      (process.env.CHECKOUT_MODE || "").trim().toLowerCase() === "test" ||
+      accessToken.startsWith("TEST-");
+
     return {
       ok: true,
       isSimulation: false,
       preferenceId: String(data.id || ""),
-      paymentUrl: String(data.init_point || data.sandbox_init_point || ""),
+      paymentUrl: String(
+        isTestMode
+          ? data.sandbox_init_point || data.init_point || ""
+          : data.init_point || data.sandbox_init_point || ""
+      ),
     };
   } catch (err: unknown) {
     return {
