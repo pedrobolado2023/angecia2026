@@ -226,12 +226,16 @@ async function createCheckoutProLink(input: {
       };
     }
 
+    // No padrão atual do Mercado Pago (2025/2026), credenciais de teste APP_USR-... usam init_point;
+    // sandbox_init_point só é válido para tokens legados TEST-...
+    const useLegacySandboxUrl = accessToken.startsWith("TEST-");
+
     return {
       ok: true,
       isSimulation: false,
       preferenceId: String(data.id || ""),
       paymentUrl: String(
-        isTestMode
+        useLegacySandboxUrl
           ? data.sandbox_init_point || data.init_point || ""
           : data.init_point || data.sandbox_init_point || ""
       ),
