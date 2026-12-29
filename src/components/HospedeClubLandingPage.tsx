@@ -3,95 +3,108 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  Calendar,
-  CheckCircle2,
-  ChevronDown,
-  Clock,
-  CreditCard,
-  Headphones,
-  MapPin,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  Users,
   ArrowRight,
-  Mic,
-  Image as ImageIcon,
+  Calendar,
+  MapPin,
+  Minus,
+  Plus,
+  Users,
 } from "lucide-react";
 import { WhatsAppIcon } from "@/components/FloatingWhatsAppWidget";
 import { SitePopupModal } from "@/components/SitePopupModal";
 import { BlackFridayModal } from "@/components/BlackFridayModal";
 import { trackMetaEvent } from "@/lib/metaTracking";
 
-const FEATURED_DESTINATIONS = [
+const HERO_IMAGE =
+  "https://images.unsplash.com/photo-1582719508461-905c673771fd?auto=format&fit=crop&w=2000&q=85";
+
+const EDITORIAL_TOP_DESTINATIONS = [
   {
     id: "rio",
     name: "Rio de Janeiro",
     region: "Copacabana, Ipanema & Barra",
-    badge: "5 Estrelas & Frente-Mar",
-    highlight: "Curadoria nos melhores hotéis da orla e da Barra da Tijuca.",
+    aspect: "aspect-[3/4]",
     image:
-      "https://images.unsplash.com/photo-1483729558449-99ef09a8c325?auto=format&fit=crop&w=900&q=80",
+      "https://images.unsplash.com/photo-1483729558449-99ef09a8c325?auto=format&fit=crop&w=1000&q=85",
   },
   {
     id: "gramado",
-    name: "Gramado & Canela",
+    name: "Gramado",
     region: "Serra Gaúcha",
-    badge: "Charme & Conforto",
-    highlight: "Hotéis boutique e resorts completos para casais e famílias.",
+    aspect: "aspect-[3/4]",
     image:
-      "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=900&q=80",
+      "https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?auto=format&fit=crop&w=1000&q=85",
   },
+  {
+    id: "buzios",
+    name: "Búzios",
+    region: "Península & Praias",
+    aspect: "aspect-[4/3]",
+    image:
+      "https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=1000&q=85",
+  },
+];
+
+const EDITORIAL_MORE_DESTINATIONS = [
   {
     id: "sao-paulo",
     name: "São Paulo",
     region: "Jardins, Faria Lima & Paulista",
-    badge: "Executivo & Luxo",
-    highlight: "Localização estratégica para viagens corporativas e lazer.",
     image:
-      "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=900&q=80",
+      "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1000&q=85",
   },
   {
     id: "maceio",
     name: "Maceió & Maragogi",
     region: "Litoral de Alagoas",
-    badge: "Resorts & Praias",
-    highlight: "Resorts pé na areia com tarifas exclusivas de clube.",
     image:
-      "https://images.unsplash.com/photo-1582719508461-905c673771fd?auto=format&fit=crop&w=900&q=80",
-  },
-  {
-    id: "buzios",
-    name: "Búzios & Angra",
-    region: "Costa Verde & Região dos Lagos",
-    badge: "Exclusivo & Boutique",
-    highlight: "Pousadas de alto padrão e resorts à beira-mar.",
-    image:
-      "https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=900&q=80",
+      "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=1000&q=85",
   },
   {
     id: "florianopolis",
     name: "Florianópolis",
     region: "Jurerê & Norte da Ilha",
-    badge: "4 e 5 Estrelas",
-    highlight: "Hospedagens selecionadas perto das melhores praias da ilha.",
     image:
-      "https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?auto=format&fit=crop&w=900&q=80",
+      "https://images.unsplash.com/photo-1573052905904-34ad8c27f0cc?auto=format&fit=crop&w=1000&q=85",
+  },
+];
+
+const HOW_IT_WORKS_STEPS = [
+  {
+    number: "01",
+    title: "Conte como será sua viagem",
+    description:
+      "Informe no WhatsApp o destino ou o nome do hotel, as datas e a quantidade de hóspedes. Você pode enviar texto, áudio ou até o print de uma cotação.",
+    detail: "Texto · Áudio · Print de outro site",
+  },
+  {
+    number: "02",
+    title: "Receba a curadoria sob medida",
+    description:
+      "Nosso concierge busca as melhores opções 4 e 5 estrelas com tarifa fechada de clube, café da manhã e regras claras de cancelamento.",
+    detail: "Hotéis 4 e 5 estrelas · Tarifa privada",
+  },
+  {
+    number: "03",
+    title: "Pague com segurança e viaje",
+    description:
+      "Ao escolher sua hospedagem, enviamos um link seguro do Mercado Pago para Pix ou cartão em até 12x. O voucher chega no WhatsApp e e-mail em até 30 min.",
+    detail: "Mercado Pago · Pix ou 12x · Voucher em até 30 min",
   },
 ];
 
 const FAQ_ITEMS = [
   {
     q: "Como funciona o orçamento pelo WhatsApp?",
-    a: "Você informa destino (ou o nome do hotel desejado), datas de check-in e check-out, quantidade de hóspedes e preferência de estrelas. Nosso concierge prepara as melhores opções 4 e 5 estrelas com tarifas de membro direto no seu WhatsApp.",
+    a: "Você informa destino (ou o nome do hotel desejado), datas de check-in e check-out, quantidade de hóspedes e preferência de estrelas. Nosso concierge prepara as melhores opções 4 e 5 estrelas com tarifas privadas direto no seu WhatsApp.",
   },
   {
     q: "Posso pedir orçamento de um hotel específico ou mandar um print?",
-    a: "Sim! Você pode digitar o nome do hotel, mandar um áudio contando o que precisa ou até enviar um print de uma cotação que viu em outro site para compararmos com a nossa tarifa fechada.",
+    a: "Sim. Você pode digitar o nome do hotel, gravar um áudio explicando o que procura ou enviar um print de uma cotação que viu em outro site para compararmos com a nossa tarifa fechada.",
   },
   {
     q: "Quais são as formas de pagamento?",
-    a: "Assim que você escolher a acomodação, enviamos um link de pagamento seguro pelo Mercado Pago para você pagar via Pix ou Cartão de Crédito em até 12x. Nunca pedimos número de cartão ou senha na conversa.",
+    a: "Assim que você escolher a acomodação, enviamos um link seguro do Mercado Pago para pagamento via Pix ou cartão de crédito em até 12x. Nunca pedimos número de cartão ou senha pelo WhatsApp.",
   },
   {
     q: "Em quanto tempo recebo o voucher da minha reserva?",
@@ -99,7 +112,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Como funciona a política de cancelamento?",
-    a: "Em cada orçamento informamos claramente se a tarifa possui cancelamento gratuito (e até qual data) ou se é tarifa promocional não reembolsável. Você também pode consultar as regras completas na página de Política de Cancelamento.",
+    a: "Em cada orçamento informamos de forma transparente se a tarifa conta com cancelamento gratuito (e até qual data) ou se é promocional não reembolsável. Você também pode consultar todas as regras na página de Política de Cancelamento.",
   },
 ];
 
@@ -203,7 +216,9 @@ export function HospedeClubLandingPage() {
     );
 
     if (!waNumber || waNumber.length < 10) {
-      setWaNotice("Configure o número de WhatsApp em /privado → Botão WhatsApp para ativar o redirecionamento.");
+      setWaNotice(
+        "Configure o número de WhatsApp em /privado → Botão WhatsApp para ativar o redirecionamento."
+      );
       setTimeout(() => setWaNotice(null), 5000);
       return;
     }
@@ -214,7 +229,7 @@ export function HospedeClubLandingPage() {
 
   const handleQuoteSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const destLabel = destination.trim() || "Ainda estou decidindo o destino";
+    const destLabel = destination.trim() || "Ainda estou definindo o destino";
     const guestsLabel =
       children > 0
         ? `${adults} ${adults === 1 ? "adulto" : "adultos"} e ${children} ${children === 1 ? "criança" : "crianças"}`
@@ -245,546 +260,591 @@ export function HospedeClubLandingPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#182026]">
-      {/* Barra superior institucional */}
-      <div className="bg-[#182026] text-[#F3EDE2] text-[11px] sm:text-xs py-2 px-4 text-center">
-        <span className="inline-flex items-center gap-1.5 font-medium">
-          <Sparkles className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-          <span>Clube de Hospedagens 4 e 5 Estrelas • Orçamento personalizado direto no WhatsApp</span>
-        </span>
-      </div>
-
-      {/* Cabeçalho */}
-      <header className="sticky top-0 z-30 bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E5DEC9]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <Link href="/" className="flex items-center gap-2.5 min-w-0">
-            <img
-              src="/icon.svg"
-              alt="Hóspede Club"
-              className="w-9 h-9 rounded-full border border-[#B8863B]/40 shadow-xs shrink-0"
-            />
-            <div className="min-w-0">
-              <span className="block font-editorial text-lg sm:text-xl tracking-wide text-[#182026] leading-none truncate">
-                HÓSPEDE CLUB
-              </span>
-              <span className="block text-[9px] uppercase tracking-[0.22em] text-[#7A541C] font-semibold mt-0.5 truncate">
-                Hospedagens com Desconto
-              </span>
-            </div>
-          </Link>
-
-          <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-[#5C646B]">
-            <a href="#como-funciona" className="hover:text-[#182026] transition-colors">
-              Como Funciona
-            </a>
-            <a href="#destinos" className="hover:text-[#182026] transition-colors">
-              Destinos
-            </a>
-            <a href="#vantagens" className="hover:text-[#182026] transition-colors">
-              Diferenciais
-            </a>
-            <a href="#duvidas" className="hover:text-[#182026] transition-colors">
-              Dúvidas
-            </a>
-          </nav>
-
-          <button
-            type="button"
-            onClick={() => handleDirectWhatsApp("landing_header_cta")}
-            className="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-full bg-[#25D366] hover:bg-[#1FB858] text-white text-xs font-semibold shadow-sm transition-colors cursor-pointer shrink-0"
-          >
-            <WhatsAppIcon className="w-4 h-4 shrink-0" />
-            <span className="hidden sm:inline">Orçamento no WhatsApp</span>
-            <span className="sm:hidden">Orçamento</span>
-          </button>
-        </div>
-      </header>
-
-      {/* Hero + Formulário de Orçamento */}
-      <section className="relative overflow-hidden border-b border-[#E5DEC9]">
-        <div
-          className="absolute inset-0 bg-cover bg-center opacity-15 pointer-events-none"
-          style={{
-            backgroundImage:
-              "url('https://images.unsplash.com/photo-1582719508461-905c673771fd?auto=format&fit=crop&w=1600&q=80')",
-          }}
+    <div className="min-h-screen flex flex-col bg-[#F6F4EF] text-[#161513] font-sans">
+      {/* =====================================================================
+          HERO EDITORIAL FULL-BLEED (PROPOSTA 1 — FASANO / AMAN)
+      ===================================================================== */}
+      <section className="relative min-h-[640px] lg:min-h-[86vh] flex flex-col justify-between overflow-hidden bg-[#141917]">
+        {/* Fotografia arquitetônica em tela cheia */}
+        <img
+          src={HERO_IMAGE}
+          alt="Piscina de borda infinita em hotel de alto padrão"
+          className="absolute inset-0 w-full h-full object-cover object-center scale-[1.01]"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#FAF7F2]/85 via-[#FAF7F2]/92 to-[#FAF7F2] pointer-events-none" />
+        {/* Gradiente editorial sutil para máxima legibilidade sem artificialismo */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#0E1311]/55 via-[#0E1311]/25 to-[#0E1311]/75" />
 
-        <div className="relative max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-16 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
-          {/* Copy principal */}
-          <div className="lg:col-span-6 space-y-5">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#E5DEC9] text-[11px] font-semibold text-[#7A541C] shadow-2xs">
-              <Star className="w-3.5 h-3.5 fill-[#B8863B] text-[#B8863B]" />
-              <span>Curadoria exclusiva em hotéis 4 e 5 estrelas</span>
-            </div>
+        {/* Cabeçalho minimalista integrado ao hero */}
+        <header className="relative z-20 w-full border-b border-white/15">
+          <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 h-20 flex items-center justify-between gap-4">
+            <Link
+              href="/"
+              className="font-serif text-lg sm:text-[21px] tracking-[0.22em] uppercase text-white font-medium"
+            >
+              Hóspede Club
+            </Link>
 
-            <h1 className="font-editorial text-4xl sm:text-5xl lg:text-[54px] text-[#182026] leading-[1.08]">
-              A arte de se hospedar no{" "}
-              <span className="italic text-[#9A6D28]">extraordinário</span> — direto pelo WhatsApp.
-            </h1>
-
-            <p className="text-sm sm:text-base text-[#4B535A] leading-relaxed max-w-xl">
-              No <strong>Hóspede Club</strong>, você recebe orçamentos sob medida nos melhores hotéis e resorts 4 e 5 estrelas com tarifas negociadas de clube, pagamento seguro via <strong>Pix ou Cartão em até 12x</strong> e <strong>voucher oficial em até 30 minutos</strong> após a confirmação do hotel.
-            </p>
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => handleDirectWhatsApp("landing_hero_primary_cta")}
-                className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-2xl bg-[#182026] hover:bg-[#0F5257] text-white text-sm font-semibold shadow-md transition-colors cursor-pointer"
-              >
-                <WhatsAppIcon className="w-5 h-5 text-[#25D366]" />
-                <span>Falar com Concierge agora</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-              <a
-                href="#como-funciona"
-                className="inline-flex items-center gap-1.5 px-4 py-3.5 rounded-2xl bg-white hover:bg-[#F3EDE2] border border-[#E2D9C8] text-xs sm:text-sm font-semibold text-[#182026] transition-colors"
-              >
-                Ver como funciona
+            <nav className="hidden md:flex items-center gap-10 text-[13px] tracking-[0.06em] text-white/85">
+              <a href="#curadoria" className="hover:text-white transition-colors">
+                Curadoria
               </a>
-            </div>
+              <a href="#como-funciona" className="hover:text-white transition-colors">
+                Como funciona
+              </a>
+              <a href="#duvidas" className="hover:text-white transition-colors">
+                Dúvidas
+              </a>
+            </nav>
 
-            {/* Selos rápidos */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 text-xs text-[#4B535A]">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#0F5257] shrink-0" />
-                <span>Atendimento ágil no WhatsApp</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-[#0F5257] shrink-0" />
-                <span>Pix ou Cartão até 12x</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-[#0F5257] shrink-0" />
-                <span>Voucher em até 30 min</span>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={() => handleDirectWhatsApp("landing_header_cta")}
+              className="inline-flex items-center gap-2 border border-white/55 bg-white/5 backdrop-blur-xs hover:bg-white hover:text-[#161513] text-white text-xs sm:text-[13px] font-medium tracking-[0.04em] px-4 sm:px-5 py-2.5 rounded-[2px] transition-colors cursor-pointer"
+            >
+              <WhatsAppIcon className="w-3.5 h-3.5" />
+              <span>Falar no WhatsApp</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Chamada editorial + Barra arquitetônica de orçamento */}
+        <div className="relative z-10 w-full max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 pt-16 sm:pt-24 pb-10 sm:pb-14">
+          <div className="max-w-2xl mb-10 sm:mb-14">
+            <h1 className="font-serif text-4xl sm:text-6xl lg:text-[72px] font-medium text-white leading-[1.03] tracking-[-0.015em]">
+              Hotéis de exceção,
+              <br />
+              com tarifa privada.
+            </h1>
+            <p className="mt-5 text-[15px] sm:text-[17px] text-white/88 font-normal leading-relaxed max-w-lg">
+              Curadoria 4 e 5 estrelas no Brasil com atendimento humano e orçamento direto no WhatsApp.
+            </p>
           </div>
 
-          {/* Card de Solicitação de Orçamento */}
-          <div className="lg:col-span-6">
-            <div className="bg-white border border-[#E5DEC9] rounded-3xl p-5 sm:p-7 shadow-[0_20px_50px_rgba(24,32,38,0.08)]">
-              <div className="flex items-center justify-between gap-2 pb-4 mb-5 border-b border-[#F0EAE1]">
-                <div>
-                  <span className="block text-[10px] uppercase tracking-[0.2em] text-[#7A541C] font-semibold">
-                    Orçamento Personalizado
-                  </span>
-                  <h2 className="font-editorial text-2xl sm:text-3xl text-[#182026] mt-0.5">
-                    Monte sua cotação em segundos
-                  </h2>
-                </div>
-                <div className="w-10 h-10 rounded-full bg-[#25D366]/15 text-[#1CA64E] flex items-center justify-center shrink-0">
-                  <WhatsAppIcon className="w-5 h-5" />
+          {/* Barra única arquitetônica de orçamento */}
+          <form
+            onSubmit={handleQuoteSubmit}
+            className="bg-white rounded-[2px] shadow-[0_24px_60px_-20px_rgba(10,14,12,0.55)] border border-white/70"
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-[#E6E1D7]">
+              {/* Destino ou Hotel */}
+              <div className="md:col-span-4 px-5 py-4 flex flex-col justify-center">
+                <label
+                  htmlFor="hc-destination"
+                  className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7A7469] mb-1"
+                >
+                  Destino ou hotel
+                </label>
+                <div className="flex items-center gap-2.5">
+                  <MapPin className="w-4 h-4 text-[#7A7469] shrink-0 stroke-[1.75]" />
+                  <input
+                    id="hc-destination"
+                    type="text"
+                    value={destination}
+                    onChange={(e) => setDestination(e.target.value)}
+                    placeholder="Rio de Janeiro, Gramado, Hilton..."
+                    className="w-full text-[14px] text-[#161513] placeholder:text-[#9E988C] bg-transparent outline-none font-medium"
+                  />
                 </div>
               </div>
 
-              <form onSubmit={handleQuoteSubmit} className="space-y-4">
-                <div>
+              {/* Check-in e Check-out */}
+              <div className="md:col-span-4 px-5 py-4 grid grid-cols-2 gap-3">
+                <div className="flex flex-col justify-center min-w-0">
                   <label
-                    htmlFor="quote-destination"
-                    className="block text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-semibold mb-1.5"
+                    htmlFor="hc-checkin"
+                    className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7A7469] mb-1"
                   >
-                    Destino ou Hotel desejado
+                    Check-in
                   </label>
-                  <div className="flex items-center gap-2 bg-[#FAF7F2] px-3.5 py-2.5 rounded-xl border border-[#E2D9C8] focus-within:border-[#B8863B] focus-within:bg-white transition">
-                    <MapPin className="w-4 h-4 text-[#B8863B] shrink-0" />
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Calendar className="w-3.5 h-3.5 text-[#7A7469] shrink-0 hidden sm:block stroke-[1.75]" />
                     <input
-                      id="quote-destination"
-                      type="text"
-                      value={destination}
-                      onChange={(e) => setDestination(e.target.value)}
-                      placeholder="Ex: Rio de Janeiro, Gramado ou Hilton Barra..."
-                      className="w-full bg-transparent text-sm text-[#182026] placeholder:text-[#5C646B] focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="min-w-0 overflow-hidden">
-                    <label
-                      htmlFor="quote-checkin"
-                      className="flex items-center gap-1 text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-semibold mb-1.5"
-                    >
-                      <Calendar className="w-3.5 h-3.5 text-[#B8863B]" />
-                      <span>Check-in (Entrada)</span>
-                    </label>
-                    <input
-                      id="quote-checkin"
+                      id="hc-checkin"
                       type="date"
-                      value={checkIn}
                       min={today}
+                      value={checkIn}
                       onChange={(e) => {
                         const next = e.target.value;
                         setCheckIn(next);
                         if (next && checkOut <= next) {
-                          setCheckOut(addDaysIso(next, 1));
+                          setCheckOut(addDaysIso(next, 2));
                         }
                       }}
-                      className="w-full min-w-0 max-w-full bg-[#FAF7F2] text-[#182026] text-xs sm:text-sm px-3 py-2.5 rounded-xl border border-[#E2D9C8] focus:outline-none focus:border-[#B8863B] font-medium"
-                    />
-                  </div>
-                  <div className="min-w-0 overflow-hidden">
-                    <label
-                      htmlFor="quote-checkout"
-                      className="flex items-center gap-1 text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-semibold mb-1.5"
-                    >
-                      <Calendar className="w-3.5 h-3.5 text-[#B8863B]" />
-                      <span>Check-out (Saída)</span>
-                    </label>
-                    <input
-                      id="quote-checkout"
-                      type="date"
-                      value={checkOut}
-                      min={addDaysIso(checkIn || today, 1)}
-                      onChange={(e) => setCheckOut(e.target.value)}
-                      className="w-full min-w-0 max-w-full bg-[#FAF7F2] text-[#182026] text-xs sm:text-sm px-3 py-2.5 rounded-xl border border-[#E2D9C8] focus:outline-none focus:border-[#B8863B] font-medium"
+                      className="w-full text-[13px] sm:text-[14px] text-[#161513] bg-transparent outline-none font-medium"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label
-                      htmlFor="quote-adults"
-                      className="block text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-semibold mb-1.5"
-                    >
-                      Adultos
-                    </label>
-                    <div className="flex items-center gap-1.5 bg-[#FAF7F2] px-3 py-2.5 rounded-xl border border-[#E2D9C8]">
-                      <Users className="w-3.5 h-3.5 text-[#B8863B] shrink-0" />
-                      <select
-                        id="quote-adults"
-                        value={adults}
-                        onChange={(e) => setAdults(Number(e.target.value))}
-                        className="w-full bg-transparent text-xs sm:text-sm font-medium text-[#182026] focus:outline-none cursor-pointer"
-                      >
-                        {[1, 2, 3, 4, 5, 6].map((n) => (
-                          <option key={n} value={n}>
-                            {n} {n === 1 ? "Adulto" : "Adultos"}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="quote-children"
-                      className="block text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-semibold mb-1.5"
-                    >
-                      Crianças
-                    </label>
-                    <select
-                      id="quote-children"
-                      value={children}
-                      onChange={(e) => setChildren(Number(e.target.value))}
-                      className="w-full bg-[#FAF7F2] text-xs sm:text-sm font-medium text-[#182026] px-3 py-2.5 rounded-xl border border-[#E2D9C8] focus:outline-none focus:border-[#B8863B] cursor-pointer"
-                    >
-                      {[0, 1, 2, 3, 4].map((n) => (
-                        <option key={n} value={n}>
-                          {n === 0 ? "Nenhuma" : `${n} ${n === 1 ? "Criança" : "Crianças"}`}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="col-span-2 sm:col-span-1">
-                    <label
-                      htmlFor="quote-stars"
-                      className="block text-[10px] uppercase tracking-[0.18em] text-[#7A541C] font-semibold mb-1.5"
-                    >
-                      Categoria
-                    </label>
-                    <select
-                      id="quote-stars"
-                      value={stars}
-                      onChange={(e) => setStars(e.target.value as typeof stars)}
-                      className="w-full bg-[#FAF7F2] text-xs sm:text-sm font-medium text-[#182026] px-3 py-2.5 rounded-xl border border-[#E2D9C8] focus:outline-none focus:border-[#B8863B] cursor-pointer"
-                    >
-                      <option value="4 ou 5 estrelas">4 ou 5 estrelas</option>
-                      <option value="5 estrelas">Somente 5 estrelas</option>
-                      <option value="4 estrelas">Somente 4 estrelas</option>
-                    </select>
-                  </div>
+                <div className="flex flex-col justify-center min-w-0 pl-3 border-l border-[#EFECE5]">
+                  <label
+                    htmlFor="hc-checkout"
+                    className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7A7469] mb-1"
+                  >
+                    Check-out
+                  </label>
+                  <input
+                    id="hc-checkout"
+                    type="date"
+                    min={checkIn || today}
+                    value={checkOut}
+                    onChange={(e) => setCheckOut(e.target.value)}
+                    className="w-full text-[13px] sm:text-[14px] text-[#161513] bg-transparent outline-none font-medium"
+                  />
                 </div>
+              </div>
 
-                {waNotice && (
-                  <div className="text-xs bg-amber-50 text-amber-900 border border-amber-200 rounded-xl px-3.5 py-2.5">
-                    {waNotice}
-                  </div>
-                )}
+              {/* Hóspedes e Categoria */}
+              <div className="md:col-span-2 px-5 py-4 flex flex-col justify-center">
+                <label
+                  htmlFor="hc-guests"
+                  className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7A7469] mb-1"
+                >
+                  Hóspedes
+                </label>
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-[#7A7469] shrink-0 stroke-[1.75]" />
+                  <select
+                    id="hc-guests"
+                    value={`${adults}-${children}`}
+                    onChange={(e) => {
+                      const [a, c] = e.target.value.split("-").map(Number);
+                      setAdults(a || 2);
+                      setChildren(c || 0);
+                    }}
+                    className="w-full text-[14px] text-[#161513] bg-transparent outline-none font-medium cursor-pointer"
+                  >
+                    <option value="1-0">1 adulto</option>
+                    <option value="2-0">2 adultos</option>
+                    <option value="2-1">2 adt · 1 cr</option>
+                    <option value="2-2">2 adt · 2 cr</option>
+                    <option value="3-0">3 adultos</option>
+                    <option value="4-0">4 adultos</option>
+                  </select>
+                </div>
+              </div>
 
+              {/* Botão CTA principal */}
+              <div className="md:col-span-2 p-2 flex items-stretch">
                 <button
                   type="submit"
-                  className="w-full py-3.5 px-5 rounded-2xl bg-[#B8863B] hover:bg-[#9A6D28] text-white text-sm font-semibold shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full bg-[#1B2620] hover:bg-[#111814] text-white text-[13px] font-medium tracking-[0.02em] px-4 py-3.5 rounded-[2px] transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <WhatsAppIcon className="w-5 h-5" />
-                  <span>Solicitar Orçamento no WhatsApp</span>
+                  <span>Pedir orçamento</span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                 </button>
-
-                <p className="text-[11px] text-center text-[#5C646B]">
-                  Você também pode enviar <strong>áudio</strong> ou um <strong>print do hotel</strong> direto no WhatsApp.
-                </p>
-              </form>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Como Funciona */}
-      <section id="como-funciona" className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
-        <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-12">
-          <span className="text-[11px] uppercase tracking-[0.22em] text-[#7A541C] font-semibold">
-            Simples, Rápido e Seguro
-          </span>
-          <h2 className="font-editorial text-3xl sm:text-4xl text-[#182026] mt-2">
-            Como funciona sua reserva no Hóspede Club
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
-          {[
-            {
-              step: "01",
-              title: "Conte o que você procura",
-              desc: "Envie destino ou hotel, datas e quantidade de hóspedes pelo WhatsApp — aceita texto, áudio ou até um print.",
-              icon: Headphones,
-            },
-            {
-              step: "02",
-              title: "Receba opções 4 e 5 estrelas",
-              desc: "Montamos um orçamento objetivo com as acomodações mais vantajosas, regime de alimentação e regras de cancelamento.",
-              icon: Star,
-            },
-            {
-              step: "03",
-              title: "Pague com segurança e receba o voucher",
-              desc: "Pague pelo link oficial do Mercado Pago (Pix ou Cartão até 12x) e receba seu voucher no WhatsApp e e-mail em até 30 minutos após confirmação.",
-              icon: ShieldCheck,
-            },
-          ].map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.step}
-                className="bg-white border border-[#E5DEC9] rounded-2xl p-6 shadow-2xs flex flex-col gap-3"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-[#FAF7F2] border border-[#E5DEC9] text-[#7A541C] flex items-center justify-center">
-                    <Icon className="w-5 h-5" />
-                  </div>
-                  <span className="font-editorial text-2xl text-[#B8863B]/70">{item.step}</span>
-                </div>
-                <h3 className="font-editorial text-2xl text-[#182026]">{item.title}</h3>
-                <p className="text-xs sm:text-sm text-[#5C646B] leading-relaxed">{item.desc}</p>
               </div>
-            );
-          })}
+            </div>
+
+            {/* Micro-opção de estrelas sutil na base em desktop/mobile */}
+            <div className="px-5 py-2.5 bg-[#FAF8F4] border-t border-[#ECE7DD] flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#6B655B]">
+              <div className="flex items-center gap-4">
+                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8A8377]">
+                  Preferência:
+                </span>
+                {(["4 ou 5 estrelas", "5 estrelas", "4 estrelas"] as const).map((opt) => (
+                  <button
+                    key={opt}
+                    type="button"
+                    onClick={() => setStars(opt)}
+                    className={`transition-colors cursor-pointer ${
+                      stars === opt
+                        ? "text-[#161513] font-semibold underline underline-offset-4 decoration-[#1B2620]"
+                        : "text-[#7A7469] hover:text-[#161513]"
+                    }`}
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+              <span className="hidden sm:inline text-[12px] text-[#7A7469]">
+                Atendimento humano · Pix ou até 12x no Mercado Pago · Voucher em até 30 min
+              </span>
+            </div>
+          </form>
+
+          {waNotice && (
+            <div className="mt-3 px-4 py-2.5 bg-[#161513]/90 text-white text-xs rounded-[2px]">
+              {waNotice}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Destinos em Destaque */}
-      <section id="destinos" className="bg-white border-y border-[#E5DEC9] py-14 sm:py-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+      {/* =====================================================================
+          CURADORIA EXCLUSIVA — GALERIA EDITORIAL ASSIMÉTRICA
+      ===================================================================== */}
+      <section id="curadoria" className="py-20 sm:py-28 bg-[#F6F4EF]">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12 sm:mb-16">
             <div>
-              <span className="text-[11px] uppercase tracking-[0.22em] text-[#7A541C] font-semibold">
-                Curadoria Nacional &amp; Internacional
-              </span>
-              <h2 className="font-editorial text-3xl sm:text-4xl text-[#182026] mt-1.5">
-                Destinos mais procurados pelos membros
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#7A7469]">
+                Curadoria exclusiva
+              </p>
+              <h2 className="mt-3 font-serif text-3xl sm:text-5xl font-medium text-[#161513] tracking-[-0.015em]">
+                Destinos e hotéis selecionados
               </h2>
             </div>
-            <button
-              type="button"
-              onClick={() => handleDirectWhatsApp("landing_destinations_all")}
-              className="self-start sm:self-auto inline-flex items-center gap-2 text-xs font-semibold text-[#0F5257] hover:underline cursor-pointer"
-            >
-              <span>Cotar outro destino no Brasil ou exterior</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            <p className="text-[15px] text-[#5E5950] max-w-md leading-relaxed">
+              Trabalhamos sob demanda em todo o Brasil. Clique em um destino para abrir uma cotação personalizada no WhatsApp.
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-            {FEATURED_DESTINATIONS.map((dest) => (
-              <div
+          {/* Linha 1 — Layout editorial assimétrico (2 retratos altos + 1 horizontal) */}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-10 items-start">
+            {EDITORIAL_TOP_DESTINATIONS.map((dest, idx) => (
+              <button
                 key={dest.id}
-                className="group bg-[#FAF7F2] border border-[#E5DEC9] rounded-2xl overflow-hidden shadow-2xs hover:shadow-md transition-shadow flex flex-col"
+                type="button"
+                onClick={() => handleDestinationClick(dest.name)}
+                className={`group text-left cursor-pointer ${
+                  idx < 2 ? "md:col-span-4" : "md:col-span-4 md:mt-16"
+                }`}
               >
-                <div className="relative h-48 overflow-hidden bg-[#EAE3D5]">
+                <div className={`w-full overflow-hidden bg-[#E9E4DA] ${dest.aspect}`}>
                   <img
                     src={dest.image}
                     alt={dest.name}
                     loading="lazy"
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
                   />
-                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-[#182026]/80 backdrop-blur-xs text-[10px] font-semibold text-[#F3EDE2]">
-                    {dest.badge}
+                </div>
+                <div className="mt-4 flex items-baseline justify-between gap-3">
+                  <div>
+                    <h3 className="font-serif text-2xl sm:text-[26px] font-medium text-[#161513] group-hover:text-[#1B2620]">
+                      {dest.name}
+                    </h3>
+                    <p className="text-[13px] text-[#726C62] mt-0.5">{dest.region}</p>
+                  </div>
+                  <span className="text-[12px] font-medium text-[#1B2620] opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1 shrink-0">
+                    Cotar <ArrowRight className="w-3.5 h-3.5" />
                   </span>
                 </div>
-                <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#7A541C]">
-                      {dest.region}
-                    </p>
-                    <h3 className="font-editorial text-2xl text-[#182026] mt-0.5">{dest.name}</h3>
-                    <p className="text-xs text-[#5C646B] mt-1.5 leading-relaxed">{dest.highlight}</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleDestinationClick(dest.name)}
-                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-[#182026] hover:text-white border border-[#E2D9C8] text-xs font-semibold text-[#182026] transition-colors flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <WhatsAppIcon className="w-4 h-4 text-[#25D366]" />
-                    <span>Cotar {dest.name}</span>
-                  </button>
+              </button>
+            ))}
+          </div>
+
+          {/* Linha 2 — Mais destinos em grade limpa 3 colunas */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10 mt-12 sm:mt-16 pt-12 sm:pt-14 border-t border-[#E3DDD2]">
+            {EDITORIAL_MORE_DESTINATIONS.map((dest) => (
+              <button
+                key={dest.id}
+                type="button"
+                onClick={() => handleDestinationClick(dest.name)}
+                className="group text-left cursor-pointer"
+              >
+                <div className="w-full aspect-[4/3] overflow-hidden bg-[#E9E4DA]">
+                  <img
+                    src={dest.image}
+                    alt={dest.name}
+                    loading="lazy"
+                    className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.035]"
+                  />
                 </div>
-              </div>
+                <div className="mt-4 flex items-baseline justify-between gap-3">
+                  <div>
+                    <h3 className="font-serif text-2xl font-medium text-[#161513]">
+                      {dest.name}
+                    </h3>
+                    <p className="text-[13px] text-[#726C62] mt-0.5">{dest.region}</p>
+                  </div>
+                  <span className="text-[12px] font-medium text-[#1B2620] opacity-0 group-hover:opacity-100 transition-opacity inline-flex items-center gap-1 shrink-0">
+                    Cotar <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </button>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Diferenciais */}
-      <section id="vantagens" className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-20">
-        <div className="bg-[#182026] text-[#FAF7F2] rounded-3xl p-6 sm:p-10 lg:p-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-          <div className="lg:col-span-7 space-y-4">
-            <span className="text-[11px] uppercase tracking-[0.22em] text-[#D4AF37] font-semibold">
-              Experiência Concierge
-            </span>
-            <h2 className="font-editorial text-3xl sm:text-4xl text-white leading-tight">
-              Atendimento inteligente por texto, áudio ou print do hotel
-            </h2>
-            <p className="text-sm text-[#D5CFC2] leading-relaxed">
-              Sem perder horas comparando dezenas de abas. Envie exatamente o que você precisa no WhatsApp — nosso atendimento entende sua mensagem de voz ou foto de outro orçamento e retorna com opções 4 e 5 estrelas selecionadas para o seu perfil.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs text-[#F3EDE2]">
-              <div className="flex items-center gap-2.5 bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5">
-                <Mic className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                <span>Pode mandar áudio explicando sua viagem</span>
-              </div>
-              <div className="flex items-center gap-2.5 bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5">
-                <ImageIcon className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                <span>Pode mandar print de hotel para cotarmos</span>
-              </div>
-              <div className="flex items-center gap-2.5 bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5">
-                <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                <span>Link oficial Mercado Pago (Pix ou até 12x)</span>
-              </div>
-              <div className="flex items-center gap-2.5 bg-white/5 border border-white/10 rounded-xl px-3.5 py-2.5">
-                <Clock className="w-4 h-4 text-[#D4AF37] shrink-0" />
-                <span>Voucher enviado em até 30 min após confirmação</span>
-              </div>
+      {/* =====================================================================
+          COMO FUNCIONA — BLOCO DESTACADO DE ALTO CONTRASTE E TIPOGRAFIA FORTE
+      ===================================================================== */}
+      <section
+        id="como-funciona"
+        className="py-24 sm:py-32 bg-[#141917] text-[#F6F4EF] border-y border-white/10"
+      >
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
+          {/* Cabeçalho da seção */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-end pb-14 border-b border-white/12">
+            <div className="lg:col-span-7">
+              <p className="text-xs font-semibold uppercase tracking-[0.26em] text-[#D4C3A3]">
+                Como funciona
+              </p>
+              <h2 className="mt-4 font-serif text-4xl sm:text-5xl lg:text-[56px] font-medium text-white leading-[1.06] tracking-[-0.015em]">
+                Do pedido ao voucher, em três etapas simples.
+              </h2>
+            </div>
+            <div className="lg:col-span-5 lg:pb-1">
+              <p className="text-[15px] sm:text-base text-[#C4BFB5] leading-relaxed">
+                Sem formulários intermináveis nem tarifas infladas. Todo o atendimento acontece no seu WhatsApp com total transparência do orçamento até o check-in.
+              </p>
             </div>
           </div>
 
-          <div className="lg:col-span-5 bg-white/5 border border-white/10 rounded-2xl p-6 space-y-4">
-            <p className="text-xs uppercase tracking-[0.2em] text-[#D4AF37] font-semibold">
-              Pronto para viajar melhor?
-            </p>
-            <p className="font-editorial text-2xl text-white">
-              Peça seu orçamento gratuito agora mesmo pelo WhatsApp.
+          {/* 3 Etapas destacadas com tipografia limpa e legível */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 mt-14">
+            {HOW_IT_WORKS_STEPS.map((step) => (
+              <div
+                key={step.number}
+                className="group flex flex-col justify-between bg-white/[0.035] hover:bg-white/[0.06] border border-white/12 hover:border-[#D4C3A3]/45 p-8 sm:p-10 rounded-[2px] transition-colors"
+              >
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className="font-serif text-5xl sm:text-[60px] leading-none font-medium text-[#D4C3A3] tabular-price">
+                      {step.number}
+                    </span>
+                    <span className="h-[1px] w-12 bg-white/20 group-hover:w-16 group-hover:bg-[#D4C3A3]/60 transition-all" />
+                  </div>
+
+                  <h3 className="mt-8 font-sans text-[21px] sm:text-[23px] font-semibold tracking-[-0.02em] text-white leading-snug">
+                    {step.title}
+                  </h3>
+
+                  <p className="mt-4 font-sans text-[15px] sm:text-[15.5px] leading-[1.7] text-[#D5D1C8] font-normal">
+                    {step.description}
+                  </p>
+                </div>
+
+                <div className="mt-8 pt-5 border-t border-white/10">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D4C3A3]">
+                    {step.detail}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* CTA direto no fechamento da seção */}
+          <div className="mt-14 flex flex-col sm:flex-row sm:items-center justify-between gap-6 pt-10 border-t border-white/10">
+            <p className="text-[15px] text-[#C4BFB5]">
+              Já tem um hotel ou período em mente? Nosso concierge responde em minutos.
             </p>
             <button
               type="button"
-              onClick={() => handleDirectWhatsApp("landing_concierge_cta")}
-              className="w-full py-3.5 px-5 rounded-xl bg-[#25D366] hover:bg-[#1FB858] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-lg"
+              onClick={() => handleDirectWhatsApp("landing_how_it_works_cta")}
+              className="inline-flex items-center justify-center gap-2.5 bg-[#F6F4EF] hover:bg-white text-[#141917] text-[14px] font-semibold tracking-[0.01em] px-7 py-4 rounded-[2px] transition-colors cursor-pointer shrink-0"
             >
-              <WhatsAppIcon className="w-5 h-5" />
-              <span>Iniciar Atendimento no WhatsApp</span>
+              <WhatsAppIcon className="w-4 h-4 text-[#1B2620]" />
+              <span>Solicitar orçamento no WhatsApp</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </div>
       </section>
 
-      {/* FAQ */}
-      <section id="duvidas" className="max-w-4xl mx-auto px-4 sm:px-6 pb-16 sm:pb-24 w-full">
-        <div className="text-center mb-8 sm:mb-10">
-          <span className="text-[11px] uppercase tracking-[0.22em] text-[#7A541C] font-semibold">
-            Transparência Total
-          </span>
-          <h2 className="font-editorial text-3xl sm:text-4xl text-[#182026] mt-1.5">
-            Perguntas frequentes
-          </h2>
-        </div>
+      {/* =====================================================================
+          CONCIERGE REAL + TRANSPARÊNCIA NA TARIFA
+      ===================================================================== */}
+      <section className="py-24 sm:py-32 bg-[#F6F4EF]">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
+            {/* Prévia minimalista de conversa no WhatsApp */}
+            <div className="lg:col-span-5 flex justify-center">
+              <div className="w-full max-w-[360px] bg-[#161513] rounded-[36px] p-3 shadow-[0_30px_70px_-25px_rgba(22,21,19,0.35)]">
+                <div className="bg-[#EFEAE2] rounded-[28px] overflow-hidden">
+                  {/* Topbar do WhatsApp */}
+                  <div className="bg-[#1B2620] text-white px-5 py-4 flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-full bg-[#D4C3A3]/20 border border-[#D4C3A3]/40 flex items-center justify-center font-serif text-sm font-semibold text-[#F6F4EF]">
+                      HC
+                    </div>
+                    <div>
+                      <p className="text-[13px] font-semibold leading-tight">
+                        Hóspede Club Concierge
+                      </p>
+                      <p className="text-[11px] text-white/70">Atendimento privado</p>
+                    </div>
+                  </div>
 
-        <div className="space-y-3">
-          {FAQ_ITEMS.map((item, idx) => {
-            const isOpen = openFaq === idx;
-            return (
-              <div
-                key={item.q}
-                className="bg-white border border-[#E5DEC9] rounded-2xl overflow-hidden"
-              >
+                  {/* Mensagens */}
+                  <div className="p-4 space-y-3 text-[13px] leading-relaxed">
+                    <div className="ml-auto max-w-[85%] bg-[#DCF2E4] text-[#161513] px-3.5 py-2.5 rounded-2xl rounded-tr-sm shadow-2xs">
+                      Olá! Quero orçamento para um hotel 5 estrelas no Rio, de 13 a 16 de janeiro, 2 adultos.
+                    </div>
+
+                    <div className="max-w-[92%] bg-white text-[#161513] px-3.5 py-3 rounded-2xl rounded-tl-sm shadow-2xs space-y-2">
+                      <p className="font-semibold text-[#161513]">
+                        Opções selecionadas com tarifa privada:
+                      </p>
+                      <div className="border-l-2 border-[#1B2620] pl-2.5 space-y-1 text-[12.5px]">
+                        <p className="font-medium">Hotel Nacional Rio · 5 estrelas</p>
+                        <p className="text-[#5E5950]">Luxury Double · Café da manhã</p>
+                        <p className="font-semibold text-[#1B2620] tabular-price">
+                          R$ 2.681,88 total (3 diárias)
+                        </p>
+                      </div>
+                      <p className="text-[12px] text-[#5E5950]">
+                        Deseja fechar pelo link do Mercado Pago (Pix ou até 12x)? O voucher chega em até 30 min.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Texto editorial + Quadro de transparência */}
+            <div className="lg:col-span-7">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#7A7469]">
+                Atendimento privado
+              </p>
+              <h2 className="mt-3 font-serif text-4xl sm:text-5xl font-medium text-[#161513] leading-[1.08] tracking-[-0.015em]">
+                Sem buscas infinitas.
+                <br />
+                Apenas as melhores tarifas.
+              </h2>
+              <p className="mt-5 text-[15.5px] text-[#555047] leading-[1.7] max-w-xl">
+                Curadoria humana para quem valoriza tempo e privacidade. Você não precisa comparar dezenas de abas: analisamos a disponibilidade real nos melhores hotéis 4 e 5 estrelas e entregamos as condições mais competitivas direto no seu WhatsApp.
+              </p>
+
+              {/* Quadro limpo de transparência de tarifa (sem cara de card genérico) */}
+              <div className="mt-10 border-t border-[#DCD6CA]">
+                <div className="py-4 border-b border-[#DCD6CA] flex items-center justify-between text-[15px]">
+                  <span className="text-[#5E5950]">Tarifa pública média (sites convencionais)</span>
+                  <span className="text-[#7A7469] line-through tabular-price font-medium">
+                    R$ 2.840 / diária
+                  </span>
+                </div>
+                <div className="py-4 border-b border-[#DCD6CA] flex items-center justify-between text-[15px]">
+                  <span className="font-semibold text-[#161513]">Tarifa fechada Hóspede Club</span>
+                  <span className="font-semibold text-[#161513] tabular-price text-lg">
+                    R$ 1.890 / diária
+                  </span>
+                </div>
+                <div className="py-4 border-b border-[#DCD6CA] flex items-center justify-between text-[14px]">
+                  <span className="text-[#5E5950]">Exemplo comparativo de economia real</span>
+                  <span className="px-3 py-1 bg-[#E4ECE6] text-[#143D2B] font-semibold text-xs tracking-[0.02em] rounded-[2px]">
+                    Até 33% abaixo da tarifa balcão
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-9 flex flex-wrap items-center gap-5">
                 <button
                   type="button"
-                  onClick={() => setOpenFaq(isOpen ? null : idx)}
-                  className="w-full px-5 py-4 text-left flex items-center justify-between gap-3 cursor-pointer"
+                  onClick={() => handleDirectWhatsApp("landing_concierge_cta")}
+                  className="inline-flex items-center gap-2.5 bg-[#1B2620] hover:bg-[#101713] text-white text-[14px] font-medium px-7 py-4 rounded-[2px] transition-colors cursor-pointer"
                 >
-                  <span className="text-sm font-semibold text-[#182026]">{item.q}</span>
-                  <ChevronDown
-                    className={`w-4 h-4 text-[#7A541C] shrink-0 transition-transform ${
-                      isOpen ? "rotate-180" : ""
-                    }`}
-                  />
+                  <WhatsAppIcon className="w-4 h-4" />
+                  <span>Falar com concierge</span>
                 </button>
-                {isOpen && (
-                  <div className="px-5 pb-4 text-xs sm:text-sm text-[#5C646B] leading-relaxed border-t border-[#F3EDE2] pt-3">
-                    {item.a}
-                  </div>
-                )}
+                <span className="text-[13px] text-[#6E685E]">
+                  Orçamento gratuito e sem compromisso
+                </span>
               </div>
-            );
-          })}
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Rodapé */}
-      <footer className="mt-auto bg-[#182026] text-[#D5CFC2] border-t border-white/10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
-          <div className="flex items-center gap-2.5">
-            <img src="/icon.svg" alt="Hóspede Club" className="w-7 h-7 rounded-full" />
-            <div>
-              <p className="font-semibold text-white">Hóspede Club</p>
-              <p className="text-[11px] text-[#A8A295]">
-                Curadoria de hotéis 4 e 5 estrelas com atendimento via WhatsApp.
+      {/* =====================================================================
+          DÚVIDAS FREQUENTES — ACORDEÃO EDITORIAL LIMPO
+      ===================================================================== */}
+      <section id="duvidas" className="py-20 sm:py-28 bg-[#EFECE5] border-t border-[#E2DCD0]">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-16">
+            <div className="lg:col-span-4">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#7A7469]">
+                Dúvidas frequentes
               </p>
+              <h2 className="mt-3 font-serif text-3xl sm:text-4xl font-medium text-[#161513] leading-tight">
+                Tudo o que você precisa saber antes de reservar.
+              </h2>
+              <p className="mt-4 text-[14.5px] text-[#5E5950] leading-relaxed">
+                Ficou com alguma pergunta específica sobre um hotel ou data? Fale diretamente com a nossa equipe.
+              </p>
+              <button
+                type="button"
+                onClick={() => handleDirectWhatsApp("landing_faq_cta")}
+                className="mt-6 inline-flex items-center gap-2 text-[13px] font-semibold text-[#1B2620] underline underline-offset-4 hover:text-[#161513] cursor-pointer"
+              >
+                <span>Tirar dúvida no WhatsApp</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="lg:col-span-8 border-t border-[#D6CFC2]">
+              {FAQ_ITEMS.map((item, idx) => {
+                const isOpen = openFaq === idx;
+                return (
+                  <div key={item.q} className="border-b border-[#D6CFC2]">
+                    <button
+                      type="button"
+                      onClick={() => setOpenFaq(isOpen ? null : idx)}
+                      className="w-full py-6 flex items-center justify-between gap-6 text-left cursor-pointer group"
+                    >
+                      <span className="font-sans text-[16px] sm:text-[17px] font-semibold text-[#161513] group-hover:text-[#1B2620] transition-colors">
+                        {item.q}
+                      </span>
+                      <span className="text-[#5E5950] shrink-0">
+                        {isOpen ? <Minus className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                      </span>
+                    </button>
+                    {isOpen && (
+                      <div className="pb-6 pr-8 text-[15px] text-[#555047] leading-[1.7]">
+                        {item.a}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
+        </div>
+      </section>
 
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <Link href="/termos" className="hover:text-white transition-colors">
-              Termos de Uso
+      {/* =====================================================================
+          RODAPÉ EDITORIAL FOSCO
+      ===================================================================== */}
+      <footer className="bg-[#111412] text-[#B7B2A8] py-14 border-t border-white/10">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 flex flex-col items-center text-center gap-6">
+          <Link
+            href="/"
+            className="font-serif text-xl tracking-[0.26em] uppercase text-white font-medium"
+          >
+            Hóspede Club
+          </Link>
+
+          <div className="flex flex-wrap items-center justify-center gap-x-8 gap-y-2 text-[13px] text-[#A8A398]">
+            <a href="#curadoria" className="hover:text-white transition-colors">
+              Curadoria
+            </a>
+            <a href="#como-funciona" className="hover:text-white transition-colors">
+              Como funciona
+            </a>
+            <Link href="/cancelamento" className="hover:text-white transition-colors">
+              Cancelamento
             </Link>
             <Link href="/privacidade" className="hover:text-white transition-colors">
               Privacidade
             </Link>
-            <Link href="/cancelamento" className="hover:text-white transition-colors">
-              Cancelamento
+            <Link href="/termos" className="hover:text-white transition-colors">
+              Termos
             </Link>
           </div>
+
+          <p className="text-xs text-[#7C776E]">
+            © {new Date().getFullYear()} Hóspede Club. Todos os direitos reservados. Curadoria de hospedagens no Brasil.
+          </p>
         </div>
       </footer>
 
-      {/* Pop-ups gerenciadas pelo /privado */}
-      {sitePopupData?.mode === "custom_html" && (
+      {/* Popups configuráveis via /privado */}
+      {isCustomPopupOpen && sitePopupData?.mode === "custom_html" && (
         <SitePopupModal
-          isOpen={isCustomPopupOpen}
+          isOpen={true}
           title={sitePopupData.title}
           htmlContent={sitePopupData.htmlContent}
           autoCloseSeconds={sitePopupData.autoCloseSeconds}
           onClose={dismissPopup}
         />
       )}
-      {sitePopupData?.mode === "black_friday" && (
+      {isBlackFridayModalOpen && sitePopupData?.mode === "black_friday" && (
         <BlackFridayModal
-          isOpen={isBlackFridayModalOpen}
+          isOpen={true}
           onClose={dismissPopup}
-          onSelectDestination={(cityId) => {
+          onSelectDestination={(_cityId, cityName) => {
             dismissPopup();
-            handleDestinationClick(cityId);
+            handleDestinationClick(cityName);
           }}
         />
       )}
