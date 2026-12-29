@@ -309,14 +309,16 @@ export function HospedeClubLandingPage() {
 
         {/* Chamada editorial + Barra arquitetônica de orçamento */}
         <div className="relative z-10 w-full max-w-7xl mx-auto px-5 sm:px-8 lg:px-12 pt-16 sm:pt-24 pb-10 sm:pb-14">
-          <div className="max-w-2xl mb-10 sm:mb-14">
-            <h1 className="font-serif text-4xl sm:text-6xl lg:text-[72px] font-medium text-white leading-[1.03] tracking-[-0.015em]">
-              Hotéis de exceção,
+          <div className="max-w-3xl mb-10 sm:mb-14">
+            <h1 className="font-serif text-4xl sm:text-6xl lg:text-[72px] font-medium text-white leading-[1.04] tracking-[-0.015em]">
+              Viva o extraordinário.
               <br />
-              com tarifa privada.
+              Reserve com o Hóspede Club.
             </h1>
-            <p className="mt-5 text-[15px] sm:text-[17px] text-white/88 font-normal leading-relaxed max-w-lg">
-              Curadoria 4 e 5 estrelas no Brasil com atendimento humano e orçamento direto no WhatsApp.
+            <p className="mt-5 text-[15px] sm:text-[18px] text-white/92 font-normal leading-relaxed max-w-xl">
+              Hotéis 4 e 5 estrelas com descontos de até 25%.
+              <br />
+              Chame no WhatsApp e garanta sua tarifa.
             </p>
           </div>
 
@@ -701,19 +703,19 @@ export function HospedeClubLandingPage() {
                 <div className="py-4 border-b border-[#DCD6CA] flex items-center justify-between text-[15px]">
                   <span className="text-[#5E5950]">Tarifa pública média (sites convencionais)</span>
                   <span className="text-[#7A7469] line-through tabular-price font-medium">
-                    R$ 2.840 / diária
+                    R$ 2.400 / diária
                   </span>
                 </div>
                 <div className="py-4 border-b border-[#DCD6CA] flex items-center justify-between text-[15px]">
                   <span className="font-semibold text-[#161513]">Tarifa fechada Hóspede Club</span>
                   <span className="font-semibold text-[#161513] tabular-price text-lg">
-                    R$ 1.890 / diária
+                    R$ 1.800 / diária
                   </span>
                 </div>
                 <div className="py-4 border-b border-[#DCD6CA] flex items-center justify-between text-[14px]">
                   <span className="text-[#5E5950]">Exemplo comparativo de economia real</span>
                   <span className="px-3 py-1 bg-[#E4ECE6] text-[#143D2B] font-semibold text-xs tracking-[0.02em] rounded-[2px]">
-                    Até 33% abaixo da tarifa balcão
+                    Descontos de até 25%
                   </span>
                 </div>
               </div>
