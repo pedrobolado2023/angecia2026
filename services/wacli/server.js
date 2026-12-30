@@ -395,14 +395,17 @@ app.post("/send", authMiddleware, async (req, res) => {
     maxParts: 5,
   });
 
-  // Serializa envios para nunca disputar o lock do /data/store com sync --follow ou polling
+  // Serializa envios para evitar corridas entre múltiplos /send simultâneos
   while (isSendingMessage) {
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 200));
   }
   isSendingMessage = true;
 
   const hadSyncFollow = Boolean(syncFollowProc) || Boolean(N8N_WEBHOOK_URL);
-  await stopSyncFollowAndWait();
+  // IMPORTANTE: NÃO derruba sync --follow por padrão! O wacli v0.26+ delega 'send text' e 'presence typing'
+  // diretamente pela conexão online do sync --follow, mantendo o WhatsApp online e o "digitando..." visível.
+  // Só paramos o sync se realmente ocorrer erro de lock.
+  let stoppedSyncForFallback = false;
 
   try {
     let sentCount = 0;
@@ -424,7 +427,10 @@ app.post("/send", authMiddleware, async (req, res) => {
           lastPartErr = err;
           const d = String(err?.stderr || err?.stdout || "");
           if (/locked/i.test(d) && attempt === 1) {
-            await new Promise((r) => setTimeout(r, 900));
+            console.warn(`[WACLI SEND] Store locked na delegação, usando fallback parando sync...`);
+            await stopSyncFollowAndWait();
+            stoppedSyncForFallback = true;
+            await new Promise((r) => setTimeout(r, 500));
             continue;
           }
           break;
@@ -443,14 +449,17 @@ app.post("/send", authMiddleware, async (req, res) => {
 
       // Pausa humanizada com efeito "digitando..." entre balões quando houver mais de 1 parte
       if (i < parts.length - 1) {
-        await sendChatPresence(target, "typing").catch(() => {});
-        const delayMs = Math.min(1800, Math.max(950, parts[i + 1].length * 4));
+        if (!stoppedSyncForFallback && syncFollowProc) {
+          await sendChatPresence(target, "typing").catch(() => {});
+        }
+        const delayMs = Math.min(2000, Math.max(1100, parts[i + 1].length * 5));
         await new Promise((r) => setTimeout(r, delayMs));
       }
     }
 
     return res.json({
       success: true,
+      delegatedToSync: !stoppedSyncForFallback && Boolean(syncFollowProc),
       messageId: `WACLI-${Date.now()}`,
       partsSent: sentCount,
     });
@@ -464,7 +473,7 @@ app.post("/send", authMiddleware, async (req, res) => {
     });
   } finally {
     isSendingMessage = false;
-    if (hadSyncFollow && N8N_WEBHOOK_URL && authStatus === "connected") {
+    if ((stoppedSyncForFallback || (!syncFollowProc && hadSyncFollow)) && N8N_WEBHOOK_URL && authStatus === "connected") {
       startSyncFollow();
     }
   }
