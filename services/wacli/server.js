@@ -253,6 +253,75 @@ function splitMessageHumanized(rawText, { forceSplit = false, maxChunk = 400, ma
   return chunks;
 }
 
+// Envia presença de chat ("digitando...", "gravando áudio..." ou "pausado") via wacli v0.26
+async function sendChatPresence(target, state = "typing") {
+  const cleanState = String(state || "typing").trim().toLowerCase();
+  const args =
+    cleanState === "paused" || cleanState === "stop"
+      ? ["presence", "paused", "--to", target]
+      : cleanState === "recording" || cleanState === "audio"
+      ? ["presence", "typing", "--to", target, "--media", "audio"]
+      : ["presence", "typing", "--to", target];
+
+  let lastErr = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      await execFileAsync("wacli", args, {
+        env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
+        timeout: 12000,
+      });
+      return;
+    } catch (err) {
+      lastErr = err;
+      const d = String(err?.stderr || err?.stdout || "");
+      if (/locked/i.test(d) && attempt === 1) {
+        await new Promise((r) => setTimeout(r, 700));
+        continue;
+      }
+      break;
+    }
+  }
+  throw lastErr;
+}
+
+// Endpoint de Presença ("digitando..." / "gravando áudio..." / "paused")
+app.post(["/typing", "/presence"], authMiddleware, async (req, res) => {
+  const { to, state } = req.body || {};
+  if (typeof to !== "string" || !to.trim()) {
+    return res.status(400).json({ error: "Parâmetro 'to' é obrigatório." });
+  }
+
+  const cleanPhone = to.replace(/\D/g, "");
+  if (cleanPhone.length < 10 || cleanPhone.length > 15) {
+    return res.status(400).json({ error: "Número de WhatsApp inválido." });
+  }
+  const target = `${cleanPhone}@s.whatsapp.net`;
+  const cleanState = String(state || "typing").trim().toLowerCase();
+
+  while (isSendingMessage) {
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  isSendingMessage = true;
+
+  const hadSyncFollow = Boolean(syncFollowProc) || Boolean(N8N_WEBHOOK_URL);
+  await stopSyncFollowAndWait();
+
+  try {
+    await sendChatPresence(target, cleanState);
+    console.log(`[WACLI PRESENCE] Estado '${cleanState}' enviado para ${cleanPhone}.`);
+    return res.json({ success: true, to: cleanPhone, state: cleanState });
+  } catch (err) {
+    const details = String(err?.stderr || err?.stdout || err?.message || "");
+    console.warn(`[WACLI PRESENCE WARN] Falha ao enviar '${cleanState}' para ${cleanPhone}:`, details.slice(0, 200));
+    return res.status(500).json({ success: false, error: "Falha ao atualizar status de digitação." });
+  } finally {
+    isSendingMessage = false;
+    if (hadSyncFollow && N8N_WEBHOOK_URL && authStatus === "connected") {
+      startSyncFollow();
+    }
+  }
+});
+
 // Endpoint de Envio de Mensagens
 app.post("/send", authMiddleware, async (req, res) => {
   const { to, message, split } = req.body;
@@ -318,9 +387,10 @@ app.post("/send", authMiddleware, async (req, res) => {
         console.log(`[WACLI SEND] Parte ${i + 1}/${parts.length} enviada para ${cleanPhone}.`);
       }
 
-      // Pausa humanizada entre balões quando houver mais de 1 parte
+      // Pausa humanizada com efeito "digitando..." entre balões quando houver mais de 1 parte
       if (i < parts.length - 1) {
-        const delayMs = Math.min(1400, Math.max(900, parts[i].length * 3));
+        await sendChatPresence(target, "typing").catch(() => {});
+        const delayMs = Math.min(1800, Math.max(950, parts[i + 1].length * 4));
         await new Promise((r) => setTimeout(r, delayMs));
       }
     }
