@@ -254,23 +254,27 @@ function splitMessageHumanized(rawText, { forceSplit = false, maxChunk = 400, ma
 }
 
 // Envia presença de chat ("digitando...", "gravando áudio..." ou "pausado") via wacli v0.26
-async function sendChatPresence(target, state = "typing") {
+function buildPresenceArgs(target, state = "typing") {
   const cleanState = String(state || "typing").trim().toLowerCase();
-  const args =
-    cleanState === "paused" || cleanState === "stop"
-      ? ["presence", "paused", "--to", target]
-      : cleanState === "recording" || cleanState === "audio"
-      ? ["presence", "typing", "--to", target, "--media", "audio"]
-      : ["presence", "typing", "--to", target];
+  if (cleanState === "paused" || cleanState === "stop") {
+    return ["presence", "paused", "--to", target];
+  }
+  if (cleanState === "recording" || cleanState === "audio") {
+    return ["presence", "typing", "--to", target, "--media", "audio"];
+  }
+  return ["presence", "typing", "--to", target];
+}
 
+async function sendChatPresence(target, state = "typing") {
+  const args = buildPresenceArgs(target, state);
   let lastErr = null;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      await execFileAsync("wacli", args, {
+      const res = await execFileAsync("wacli", args, {
         env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
         timeout: 12000,
       });
-      return;
+      return String(res.stdout || res.stderr || "").trim();
     } catch (err) {
       lastErr = err;
       const d = String(err?.stderr || err?.stdout || "");
@@ -285,6 +289,9 @@ async function sendChatPresence(target, state = "typing") {
 }
 
 // Endpoint de Presença ("digitando..." / "gravando áudio..." / "paused")
+// IMPORTANTE: mantém 'wacli sync --follow' vivo para que a presença delegue pela conexão online ativa!
+// Se parar o sync antes, o wacli roda em modo avulso e envia "unavailable" 50ms depois ao desconectar,
+// apagando instantaneamente o "digitando..." no celular do cliente.
 app.post(["/typing", "/presence"], authMiddleware, async (req, res) => {
   const { to, state } = req.body || {};
   if (typeof to !== "string" || !to.trim()) {
@@ -298,22 +305,69 @@ app.post(["/typing", "/presence"], authMiddleware, async (req, res) => {
   const target = `${cleanPhone}@s.whatsapp.net`;
   const cleanState = String(state || "typing").trim().toLowerCase();
 
+  // Aguarda apenas se algum envio de mensagem ou download de mídia estiver usando o store neste exato segundo
   while (isSendingMessage) {
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 150));
   }
-  isSendingMessage = true;
 
+  // Garante que sync --follow esteja ativo para manter a sessão online (available)
+  if (!syncFollowProc && authStatus === "connected" && N8N_WEBHOOK_URL) {
+    startSyncFollow();
+    await new Promise((r) => setTimeout(r, 1200));
+  }
+
+  // 1) Tenta delegar diretamente para o 'wacli sync --follow' ativo (NÃO derruba o sync!)
+  if (syncFollowProc) {
+    try {
+      const { stdout, stderr } = await execFileAsync("wacli", buildPresenceArgs(target, cleanState), {
+        env: { ...process.env, WACLI_STORE_DIR: STORE_DIR },
+        timeout: 12000,
+      });
+      const detail = String(stdout || stderr || "").trim();
+      console.log(`[WACLI PRESENCE] Delegado ao sync: '${cleanState}' -> ${cleanPhone} ${detail ? `(${detail.slice(0, 120)})` : ""}`);
+      return res.json({
+        success: true,
+        delegatedToSync: true,
+        to: cleanPhone,
+        state: cleanState,
+        detail: detail.slice(0, 200),
+      });
+    } catch (err) {
+      const msg = String(err?.stderr || err?.stdout || err?.message || "");
+      console.warn(`[WACLI PRESENCE WARN] Delegação ao sync falhou para ${cleanPhone}:`, msg.slice(0, 200));
+      if (!/locked/i.test(msg)) {
+        return res.status(500).json({
+          success: false,
+          delegatedToSync: false,
+          error: msg.slice(0, 200) || "Falha ao atualizar status de digitação.",
+        });
+      }
+    }
+  }
+
+  // 2) Fallback caso o sync não esteja rodando ou não aceite delegação
+  isSendingMessage = true;
   const hadSyncFollow = Boolean(syncFollowProc) || Boolean(N8N_WEBHOOK_URL);
   await stopSyncFollowAndWait();
 
   try {
-    await sendChatPresence(target, cleanState);
-    console.log(`[WACLI PRESENCE] Estado '${cleanState}' enviado para ${cleanPhone}.`);
-    return res.json({ success: true, to: cleanPhone, state: cleanState });
+    const detail = await sendChatPresence(target, cleanState);
+    console.log(`[WACLI PRESENCE] Fallback standalone '${cleanState}' -> ${cleanPhone}`);
+    return res.json({
+      success: true,
+      delegatedToSync: false,
+      to: cleanPhone,
+      state: cleanState,
+      detail: detail.slice(0, 200),
+    });
   } catch (err) {
     const details = String(err?.stderr || err?.stdout || err?.message || "");
-    console.warn(`[WACLI PRESENCE WARN] Falha ao enviar '${cleanState}' para ${cleanPhone}:`, details.slice(0, 200));
-    return res.status(500).json({ success: false, error: "Falha ao atualizar status de digitação." });
+    console.warn(`[WACLI PRESENCE WARN] Falha no fallback '${cleanState}' para ${cleanPhone}:`, details.slice(0, 200));
+    return res.status(500).json({
+      success: false,
+      delegatedToSync: false,
+      error: details.slice(0, 200) || "Falha ao atualizar status de digitação.",
+    });
   } finally {
     isSendingMessage = false;
     if (hadSyncFollow && N8N_WEBHOOK_URL && authStatus === "connected") {
